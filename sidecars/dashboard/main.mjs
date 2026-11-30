@@ -2,8 +2,8 @@
  * Agy LocalPilot Sidecar Dashboard backend.
  *
  * Event-driven architecture:
- * - fs.watch + stat-gated incremental JSONL reader (0 polling timers -> 0.0% idle CPU)
- * - SSE /api/stream for instant UI updates without client polling
+ * - fs.watch + stat-gated incremental JSONL reader (0 server polling timers -> 0.0% idle CPU)
+ * - ETag-gated GET /api/state (compatible with Antigravity's per-sidecar HTTP gateway)
  * - REST /api/state, /api/preflight, /api/tier, /api/colab/stop, /api/frame
  */
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -46,7 +46,11 @@ store.startWatching();
 
 let cachedPreflight = null;
 let preflightPromise = null;
-const sseClients = new Set();
+let stateRev = 1;
+
+function currentEtag() {
+  return `${PLUGIN_VERSION}:${stateRev}:${cachedPreflight?.checkedAt || 'cold'}`;
+}
 
 async function ensurePreflight({ force = false } = {}) {
   if (!force && cachedPreflight) return cachedPreflight;
@@ -54,6 +58,7 @@ async function ensurePreflight({ force = false } = {}) {
   preflightPromise = getPreflight({ force })
     .then((res) => {
       cachedPreflight = res;
+      stateRev += 1;
       return res;
     })
     .finally(() => {
@@ -65,25 +70,14 @@ async function ensurePreflight({ force = false } = {}) {
 function buildPayload(snapshot = store.getSnapshot()) {
   return {
     version: PLUGIN_VERSION,
+    etag: currentEtag(),
     ...snapshot,
     preflight: cachedPreflight,
   };
 }
 
-function broadcastState(snapshot = store.getSnapshot()) {
-  if (sseClients.size === 0) return;
-  const line = `event: state\ndata: ${JSON.stringify(buildPayload(snapshot))}\n\n`;
-  for (const res of sseClients) {
-    try {
-      res.write(line);
-    } catch {
-      sseClients.delete(res);
-    }
-  }
-}
-
-store.on('change', (snapshot) => {
-  broadcastState(snapshot);
+store.on('change', () => {
+  stateRev += 1;
 });
 
 const app = new SidecarApp();
@@ -106,8 +100,17 @@ for (const [route, [file, contentType]] of Object.entries(STATIC)) {
 app.api(
   '/api/state',
   async (data) => {
-    store.refresh();
-    await ensurePreflight({ force: data?.force === '1' });
+    if (store.refresh()) stateRev += 1;
+    const force = data?.force === '1';
+    if (force) {
+      await ensurePreflight({ force: true });
+    } else if (!cachedPreflight) {
+      void ensurePreflight({ force: false }).catch(() => {});
+    }
+    const etag = currentEtag();
+    if (!force && typeof data?.etag === 'string' && data.etag === etag) {
+      return { unchanged: true, etag };
+    }
     return buildPayload();
   },
   'GET'
@@ -117,7 +120,6 @@ app.api(
   '/api/preflight',
   async (data) => {
     const res = await ensurePreflight({ force: data?.force === '1' });
-    broadcastState();
     return res;
   },
   'GET'
@@ -153,7 +155,7 @@ app.api(
       cachedPreflight = await getPreflight({ force: true });
     }
     store.refresh();
-    broadcastState();
+    stateRev += 1;
     return { ok: true, config, serverSynced: syncRes.synced, state: buildPayload() };
   },
   'POST'
@@ -201,7 +203,7 @@ app.api(
     const result = await stopColabSessions({ sessionName });
     cachedPreflight = await getPreflight({ force: true });
     store.refresh();
-    broadcastState();
+    stateRev += 1;
     return result;
   },
   'POST'
@@ -273,60 +275,12 @@ app.api(
   'GET'
 );
 
-function handleSse(req, res) {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-  });
-  sseClients.add(res);
-  store.refresh();
-  res.write(`event: state\ndata: ${JSON.stringify(buildPayload())}\n\n`);
+await app.run();
 
-  if (!cachedPreflight) {
-    ensurePreflight({ force: false })
-      .then(() => {
-        if (sseClients.has(res)) {
-          res.write(`event: state\ndata: ${JSON.stringify(buildPayload())}\n\n`);
-        }
-      })
-      .catch(() => {});
-  }
-
-  req.on('close', () => {
-    sseClients.delete(res);
-  });
-}
-
-const server = await app.run();
-
-// Intercept GET /api/stream before SidecarApp's buffered handler while keeping
-// all other SidecarApp routes, preload.js, and token auth intact.
-const [origRequestListener] = server.listeners('request');
-server.removeAllListeners('request');
-server.on('request', (req, res) => {
-  try {
-    const url = new URL(req.url || '/', 'http://127.0.0.1');
-    if (req.method === 'GET' && url.pathname === '/api/stream') {
-      handleSse(req, res);
-      return;
-    }
-  } catch {
-    // Fall through to original listener
-  }
-  origRequestListener(req, res);
-});
+// Warm preflight cache in background so first GET /api/state returns immediately
+void ensurePreflight({ force: false }).catch(() => {});
 
 function shutdown() {
-  for (const res of sseClients) {
-    try {
-      res.end();
-    } catch {
-      // ignore
-    }
-  }
-  sseClients.clear();
   store.close();
   app.close().finally(() => process.exit(0));
 }

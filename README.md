@@ -14,7 +14,7 @@ Traditional game playtesting harnesses starve developer laptops or corrupt frame
 
 - **Zero-GC Unity 6 Bridge (`com.localpilot.bridge`)**: Binary Unix Domain Socket (`[uint32_be json_len][uint32_be bin_len]`), GPU-downsampled `960×540` `AsyncGPUReadback` + worker-thread JPEG ring buffer, `ProfilerRecorder` telemetry, and `UnityEngine.InputSystem` unfocused virtual devices. **Zero `Mono.Cecil`, zero runtime FFmpeg, `0 B` main-thread GC allocation.**
 - **3-Tier Decision Router + 30% Developer-Machine Budget Rule**: Automatically checks total RAM (`<= 30%`), available RAM (`<= 50%`), and GPU duty (`<= 30%`) before permitting local inference (`agy-localpilot doctor`), routing heavier models to Colab GPU (with 15-min deadman watchdog + explicit stop) or Cloud API, and auto-unloading local models after 5 minutes of idle time (`0 MB` idle).
-- **Zero-Idle-CPU Sidecar Dashboard**: Event-driven `fs.watch` + `stat`-gated incremental JSONL reader + SSE (`/api/stream`), light/dark host-themed Vanilla JS (`36.3 KB` total), **0.0% idle CPU**.
+- **Zero-Idle-CPU Sidecar Dashboard**: Event-driven `fs.watch` + `stat`-gated incremental JSONL reader + ETag-gated `/api/state` with visibility-paused sync, light/dark host-themed Vanilla JS (`36.3 KB` total), **0.0% idle CPU**.
 
 ---
 
@@ -26,7 +26,7 @@ flowchart LR
     Runner["Python Playtest Runner · Pure stdlib · 15 Hz Loop · <25 MB RSS"]
     Decision["3-Tier Decision Service (127.0.0.1:18910) · Local MLX (5m Auto-Exit) · Colab GPU · Cloud API"]
     Cache[("~/.cache/agy-localpilot/ · Contract C Store")]
-    Sidecar["Antigravity Sidecar Dashboard · Node v26 ESM · fs.watch + SSE · 0.0% Idle CPU"]
+    Sidecar["Antigravity Sidecar Dashboard · Node v26 ESM · fs.watch + ETag · 0.0% Idle CPU"]
 
     Unity <-->|"Contract A · Binary UDS"| Runner
     Runner <-->|"Contract B · HTTP JSON"| Decision

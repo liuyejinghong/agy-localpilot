@@ -11,13 +11,19 @@
     perf_leak: '[性能劣化]',
   };
   const WARMUP_ORDER = ['allocating_gpu', 'loading_weights', 'starting_server', 'ready'];
+  const ACTIVE_WARMUP_STAGES = new Set(WARMUP_ORDER.slice(0, 3));
+  const ACTIVE_POLL_MS = 1000;
+  const IDLE_POLL_MS = 3000;
+  const pageToken = new URLSearchParams(window.location.search).get('token') || '';
 
   const ui = {
     catFilter: 'all',
     lastFramePath: '',
     lastFrameStamp: 0,
     data: null,
-    es: null,
+    etag: '',
+    pollTimer: 0,
+    inFlight: false,
   };
 
   // ---------- Host theme sync (light/dark adaptive) ----------
@@ -206,7 +212,8 @@
       if (fp !== ui.lastFramePath || now - ui.lastFrameStamp > 1200) {
         ui.lastFramePath = fp;
         ui.lastFrameStamp = now;
-        img.src = `/api/frame?v=${now}`;
+        const tokenPart = pageToken ? `&token=${encodeURIComponent(pageToken)}` : '';
+        img.src = `/api/frame?v=${now}${tokenPart}`;
         img.classList.remove('hidden');
         empty.classList.add('hidden');
       }
@@ -360,6 +367,7 @@
 
   function renderAll(data) {
     ui.data = data;
+    if (data?.etag) ui.etag = data.etag;
     renderPreflight(data);
     renderRun(data);
     renderIssues(data);
@@ -390,13 +398,11 @@
   });
 
   $('btn-preflight-refresh').addEventListener('click', async () => {
-    try {
-      const res = await apiFetch('/api/state?force=1');
-      const body = await res.json();
-      renderAll(body);
+    const ok = await pollState({ force: true });
+    if (ok) {
       showToast('已刷新 30% 本机预检与 Colab 状态');
-    } catch (err) {
-      showToast(`刷新失败：${err.message || err}`, true);
+    } else {
+      showToast('刷新失败，请稍后重试', true);
     }
   });
 
@@ -412,6 +418,7 @@
       const body = await res.json();
       if (body.ok) {
         showToast(body.output || 'Colab 会话已停止');
+        void pollState({ force: true });
       } else {
         showToast(body.error || '停止 Colab 失败', true);
       }
@@ -437,24 +444,83 @@
     $('frame-empty').classList.remove('hidden');
   });
 
-  // ---------- SSE stream (zero client polling!) ----------
-  function connectStream() {
-    if (ui.es) ui.es.close();
-    const es = new EventSource('/api/stream');
-    ui.es = es;
-    es.addEventListener('open', () => setLiveStatus('live', '实时'));
-    es.addEventListener('state', (ev) => {
-      try {
-        renderAll(JSON.parse(ev.data));
-        setLiveStatus('live', '实时');
-      } catch {
-        // ignore malformed frame
-      }
-    });
-    es.addEventListener('error', () => {
-      setLiveStatus('err', '重连中');
-    });
+  // ---------- Visibility-gated ETag state sync (gateway-safe, 0% hidden CPU) ----------
+  function isRunActive(data) {
+    if (data?.activeRun?.status === 'running') return true;
+    const stage = data?.activeRun?.warmupStage || data?.preflight?.health?.warmupStage || '';
+    return ACTIVE_WARMUP_STAGES.has(stage);
   }
 
-  connectStream();
+  function clearPollTimer() {
+    if (ui.pollTimer) {
+      clearTimeout(ui.pollTimer);
+      ui.pollTimer = 0;
+    }
+  }
+
+  async function pollState({ force = false } = {}) {
+    clearPollTimer();
+    if (!force && document.visibilityState === 'hidden') return false;
+    if (ui.inFlight) return false;
+    ui.inFlight = true;
+
+    let ok = false;
+    let delay = IDLE_POLL_MS;
+    try {
+      const url = force
+        ? '/api/state?force=1'
+        : `/api/state${ui.etag ? `?etag=${encodeURIComponent(ui.etag)}` : ''}`;
+      const fetchOpts = { method: 'GET' };
+      if (typeof AbortSignal?.timeout === 'function') {
+        fetchOpts.signal = AbortSignal.timeout(8000);
+      }
+      const res = await apiFetch(url, fetchOpts);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json();
+      if (body?.etag) ui.etag = body.etag;
+      if (!body?.unchanged) {
+        renderAll(body);
+      }
+      const active = isRunActive(ui.data);
+      setLiveStatus('live', active ? '实时' : '就绪');
+      if (!ui.data?.preflight) {
+        delay = 600;
+      } else {
+        delay = active ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+      }
+      ok = true;
+    } catch {
+      setLiveStatus('err', '重连中');
+      delay = IDLE_POLL_MS;
+    } finally {
+      ui.inFlight = false;
+      if (document.visibilityState !== 'hidden') {
+        ui.pollTimer = setTimeout(() => void pollState(), delay);
+      }
+    }
+    return ok;
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      void pollState();
+    } else {
+      clearPollTimer();
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    if (document.visibilityState !== 'hidden') {
+      void pollState();
+    }
+  });
+
+  // Paint shell synchronously and defer first network fetch until after window.load
+  // so Antigravity's iframe.onload fires immediately without waiting on API calls.
+  renderAll({ config: { selectedTier: 'cloud', executionHost: 'auto' }, issues: [], telemetry: [] });
+  if (document.readyState === 'complete') {
+    void pollState();
+  } else {
+    window.addEventListener('load', () => void pollState(), { once: true });
+  }
 })();

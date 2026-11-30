@@ -302,7 +302,7 @@ test('CLI doctor, tier, and status work with isolated cacheDir', () => {
   }
 });
 
-test('Sidecar dashboard serves /, /api/state, /api/tier, /api/stream (SSE), and /api/frame', async () => {
+test('Sidecar dashboard serves /, /api/state (ETag), /api/tier, and /api/frame', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'lp-sidecar-'));
   const frameFile = join(dir, 'latest.jpg');
   // Minimal valid JPEG header bytes
@@ -361,11 +361,19 @@ test('Sidecar dashboard serves /, /api/state, /api/tier, /api/stream (SSE), and 
     const html = await htmlRes.text();
     assert.ok(html.includes('Agy LocalPilot'));
 
-    const stateRes = await fetch(`${base}/api/state`);
+    const stateRes = await fetch(`${base}/api/state?force=1`);
     assert.equal(stateRes.status, 200);
     const state = await stateRes.json();
     assert.equal(state.activeRun.runId, 'run-sse-1');
+    assert.ok(typeof state.etag === 'string' && state.etag.length > 0);
     assert.ok(state.preflight.tiers.balanced);
+
+    // ETag unchanged short-circuit
+    const unchangedRes = await fetch(`${base}/api/state?etag=${encodeURIComponent(state.etag)}`);
+    assert.equal(unchangedRes.status, 200);
+    const unchangedBody = await unchangedRes.json();
+    assert.equal(unchangedBody.unchanged, true);
+    assert.equal(unchangedBody.etag, state.etag);
 
     const frameRes = await fetch(`${base}/api/frame`);
     assert.equal(frameRes.status, 200);
@@ -374,7 +382,7 @@ test('Sidecar dashboard serves /, /api/state, /api/tier, /api/stream (SSE), and 
     assert.equal(frameBuf[0], 0xff);
     assert.equal(frameBuf[1], 0xd8);
 
-    // POST /api/tier with token
+    // POST /api/tier with token bumps ETag
     const tierRes = await fetch(`${base}/api/tier`, {
       method: 'POST',
       headers: {
@@ -387,18 +395,18 @@ test('Sidecar dashboard serves /, /api/state, /api/tier, /api/stream (SSE), and 
     const tierBody = await tierRes.json();
     assert.equal(tierBody.ok, true);
     assert.equal(tierBody.config.selectedTier, 'cloud');
+    assert.notEqual(tierBody.state.etag, state.etag);
 
-    // SSE /api/stream
-    const ac = new AbortController();
-    const sseRes = await fetch(`${base}/api/stream`, { signal: ac.signal });
-    assert.equal(sseRes.status, 200);
-    assert.ok(sseRes.headers.get('content-type').includes('text/event-stream'));
-    const reader = sseRes.body.getReader();
-    const { value } = await reader.read();
-    const firstChunk = new TextDecoder().decode(value);
-    assert.ok(firstChunk.includes('event: state'));
-    assert.ok(firstChunk.includes('"selectedTier":"cloud"'));
-    ac.abort();
+    // Old ETag now returns full updated state
+    const updatedRes = await fetch(`${base}/api/state?etag=${encodeURIComponent(state.etag)}`);
+    assert.equal(updatedRes.status, 200);
+    const updatedBody = await updatedRes.json();
+    assert.equal(updatedBody.unchanged, undefined);
+    assert.equal(updatedBody.config.selectedTier, 'cloud');
+
+    // Legacy SSE /api/stream must not exist (blocks Antigravity's per-sidecar gateway)
+    const streamRes = await fetch(`${base}/api/stream`);
+    assert.equal(streamRes.status, 404);
 
     // Security: /api/colab/stop rejects flag injection
     const badStop = await fetch(`${base}/api/colab/stop`, {

@@ -51,7 +51,7 @@ flowchart LR
     end
 
     subgraph Plugin["Antigravity Plugin (Node v26 ESM, 0.0% Idle CPU)"]
-        P_Dash["Sidecar Dashboard · fs.watch + SSE /api/stream"]
+        P_Dash["Sidecar Dashboard · fs.watch + ETag /api/state"]
         P_CLI["bin/agy-localpilot.mjs · doctor / tier / run / probe / regress / stop"]
         P_Skill["skills/localpilot/SKILL.md · Blind frame-describer protocol"]
     end
@@ -129,7 +129,7 @@ Modeled directly after `agy-hud` and `agy-pi` (`Node v26 ESM` + `sidecar_sdk`, z
 ### 5.1 Backend (`sidecars/dashboard/main.mjs` & `core/store.mjs`)
 
 - **No Idle Polling Timers**: Uses `fs.watch` on `~/.cache/agy-localpilot/{,state,runs,runs/<runId>}` with 60 ms event-driven debounce and `statSync().size`-gated incremental byte-offset reading of `issues.jsonl` and `telemetry.jsonl`. When no playtest is writing files, CPU time delta is `0.00s` (`0.0%`).
-- **SSE Push (`/api/stream`)**: Intercepts `GET /api/stream` on the `SidecarApp` `http.Server` to push `event: state` frames on connect and on actual file changes, while keeping all other routes on `SidecarApp` (including `preload.js` and `x-sidecar-token` CSRF validation on `POST` endpoints).
+- **ETag-Gated State Sync (`/api/state`)**: Uses pure `SidecarApp` finite request/response routes (100% compatible with Antigravity's per-sidecar HTTP gateway), returning a 35-byte `{ unchanged: true, etag }` response when unchanged and pausing client polls completely while the tab is hidden (`0.0%` idle CPU).
 - **Hardened Endpoints**:
   - `GET /api/frame`: Resolves `realpathSync(framePath)` and `realpathSync(CACHE_DIR)`, enforces strict cache-directory containment (blocking `..` and symlink escapes with `403`), checks extension on the resolved path, and validates JPEG/PNG/WEBP magic bytes (`400` on mismatch).
   - `POST /api/colab/stop`: Validates `sessionName` against `/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/` (`400` on flag injection).
