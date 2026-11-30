@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agy-localpilot"
+version = "0.1.0"
+description = "Low-overhead Unity 6 autonomous playtesting runtime and 3-tier SystemOne Decision Engine"
+requires-python = ">=3.12"
+dependencies = [
+    "certifi>=2024.8.30",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+cloud = [
+    "google-genai>=1.0.0",
+    "socksio>=1.0.0",
+]
+local = [
+    "huggingface-hub>=0.28.0",
+    "safetensors>=0.4.5",
+    "numpy>=1.26.0",
+    "pillow>=10.4.0",
+    "transformers>=4.51.0",
+    "tokenizers>=0.21.0",
+    "mlx>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-lm>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+all = [
+    "agy-localpilot[dev,cloud,local]",
+]
+
+[project.scripts]
+localpilot = "localpilot.cli:main"
+localpilot-decision = "localpilot.decision.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["localpilot"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "localpilot/decision/tests"]
+python_files = ["test_*.py"]

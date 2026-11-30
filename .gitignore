@@ -1,0 +1,26 @@
+# OS & Editor noise
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Python virtualenvs & caches
+.venv/
+python/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node & temp artifacts
+node_modules/
+*.log
+*.tmp
+benchmark/*.tmp
+.cache/

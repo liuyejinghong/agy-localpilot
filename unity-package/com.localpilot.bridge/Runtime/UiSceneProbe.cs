@@ -1,0 +1,1032 @@
+#pragma warning disable UAC0009
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#pragma warning restore UAC0009
+#nullable enable
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Text;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+#if LOCALPILOT_UGUI
+using TMPro;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+#endif
+
+namespace LocalPilot.Bridge
+{
+    /// <summary>
+    /// Enumerates active uGUI and UI Toolkit elements with normalized top-left screen coordinates,
+    /// executes semantic (ExecuteEvents / ClickEvent) or pointer-based UI actions,
+    /// and provides safe read-only reflection field evaluation (eval_field).
+    /// </summary>
+    internal sealed class UiSceneProbe
+    {
+        private readonly Vector3[] _worldCorners = new Vector3[4];
+        private readonly StringBuilder _pathBuilder = new StringBuilder(128);
+
+        internal struct UiElementInfo
+        {
+            public string Id;
+            public string Kind;
+            public string System; // "ugui" or "uitk"
+            public string Name;
+            public string Path;
+            public string Text;
+            public bool Interactable;
+            public bool Visible;
+            public float Nx;
+            public float Ny;
+            public float Nw;
+            public float Nh;
+            public float Px;
+            public float Py;
+            public string ExtraValue;
+            public GameObject? UguiObject;
+            public VisualElement? UitkElement;
+        }
+
+        public void WriteUiSnapshot(BridgeJsonWriter w, JsonNode args)
+        {
+            bool includeOffscreen = args.GetBool("includeOffscreen", false);
+            int maxElements = Mathf.Clamp(args.GetInt("maxElements", 256), 1, 1024);
+            var elements = CollectElements(includeOffscreen, maxElements);
+
+            Scene activeScene = SceneManager.GetActiveScene();
+            w.BeginObject();
+            w.WriteKeyString("sceneName", activeScene.IsValid() ? activeScene.name : string.Empty, false);
+            w.WriteKeyInt("screenWidth", Screen.width, true);
+            w.WriteKeyInt("screenHeight", Screen.height, true);
+            w.WriteKeyInt("elementCount", elements.Count, true);
+            w.Comma();
+            w.WriteKey("elements");
+            w.BeginArray();
+            for (int i = 0; i < elements.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                UiElementInfo el = elements[i];
+                w.BeginObject();
+                w.WriteKeyString("id", el.Id, false);
+                w.WriteKeyString("kind", el.Kind, true);
+                w.WriteKeyString("role", el.Kind, true);
+                w.WriteKeyString("system", el.System, true);
+                w.WriteKeyString("name", el.Name, true);
+                w.WriteKeyString("path", el.Path, true);
+                w.WriteKeyString("text", el.Text, true);
+                w.WriteKeyBool("interactable", el.Interactable, true);
+                w.WriteKeyBool("visible", el.Visible, true);
+                w.WriteKeyNumber("nx", el.Nx, true, 4);
+                w.WriteKeyNumber("ny", el.Ny, true, 4);
+                w.WriteKeyNumber("cx", el.Nx, true, 4);
+                w.WriteKeyNumber("cy", el.Ny, true, 4);
+                w.WriteKeyNumber("nw", el.Nw, true, 4);
+                w.WriteKeyNumber("nh", el.Nh, true, 4);
+                w.WriteKeyNumber("px", el.Px, true, 1);
+                w.WriteKeyNumber("py", el.Py, true, 1);
+                if (!string.IsNullOrEmpty(el.ExtraValue))
+                    w.WriteKeyString("value", el.ExtraValue, true);
+                w.EndObject();
+            }
+            w.EndArray();
+            w.EndObject();
+        }
+
+        public bool ExecuteUiAct(JsonNode args, VirtualHands hands, out string summary, out string? error)
+        {
+            error = null;
+            summary = string.Empty;
+
+            string action = args.GetString("action", "click").ToLowerInvariant();
+            string mode = args.GetString("mode", "semantic").ToLowerInvariant();
+
+            var elements = CollectElements(includeOffscreen: true, maxElements: 512);
+            if (!TryFindTarget(elements, args, out UiElementInfo target))
+            {
+                error = "UI target not found for given selector (id/path/name/text).";
+                return false;
+            }
+
+            if (mode == "pointer" || action == "pointer_click" || action == "hover")
+            {
+                if (action == "hover")
+                {
+                    var moveArgs = new Dictionary<string, JsonNode>
+                    {
+                        ["action"] = JsonNode.FromString("move"),
+                        ["nx"] = JsonNode.FromNumber(target.Nx),
+                        ["ny"] = JsonNode.FromNumber(target.Ny)
+                    };
+                    bool ok = hands.HandlePointerOp(JsonNode.FromObject(moveArgs), out _, out error);
+                    summary = "pointer_hover:" + target.Name;
+                    return ok;
+                }
+                else
+                {
+                    string btn = args.GetString("button", "left");
+                    bool ok = hands.ClickNormalizedPoint(target.Nx, target.Ny, btn);
+                    if (!ok) error = "Virtual mouse unavailable for pointer click.";
+                    summary = "pointer_click:" + target.Name;
+                    return ok;
+                }
+            }
+
+#if LOCALPILOT_UGUI
+            if (target.System == "ugui" && target.UguiObject != null)
+                return ExecuteUguiSemantic(target.UguiObject, action, args, out summary, out error);
+#endif
+
+            if (target.System == "uitk" && target.UitkElement != null)
+                return ExecuteUitkSemantic(target.UitkElement, action, args, out summary, out error);
+
+            error = "Resolved UI element has no live backing object.";
+            return false;
+        }
+
+        public bool EvaluateField(JsonNode args, BridgeJsonWriter w, out string? error)
+        {
+            error = null;
+
+            if (args.GetBool("list_objects", false))
+            {
+                WriteSceneObjectsList(w, args.GetInt("limit", 128));
+                return true;
+            }
+
+            string objectName = args.GetString("object", args.GetString("gameObject", string.Empty));
+            string compName = args.GetString("component", args.GetString("type", string.Empty));
+            string memberPath = args.GetString("member", args.GetString("path", string.Empty));
+
+            // Allow single shorthand path like "PlayerApp.IsInitialized" when object/component omitted.
+            if (string.IsNullOrEmpty(objectName) && string.IsNullOrEmpty(compName) && !string.IsNullOrEmpty(memberPath))
+            {
+                int dot = memberPath.IndexOf('.');
+                if (dot > 0)
+                {
+                    string head = memberPath.Substring(0, dot);
+                    string tail = memberPath.Substring(dot + 1);
+                    if (FindGameObjectByNameOrPath(head) != null)
+                        objectName = head;
+                    else
+                        compName = head;
+                    memberPath = tail;
+                }
+                else
+                {
+                    compName = memberPath;
+                    memberPath = string.Empty;
+                }
+            }
+
+            object? rootTarget = null;
+            Type? staticType = null;
+
+            if (!string.IsNullOrEmpty(objectName))
+            {
+                GameObject? go = FindGameObjectByNameOrPath(objectName);
+                if (go == null)
+                {
+                    error = "GameObject not found: " + objectName;
+                    return false;
+                }
+                if (string.IsNullOrEmpty(compName))
+                {
+                    rootTarget = go;
+                }
+                else
+                {
+                    Component? comp = FindComponentOnObject(go, compName);
+                    if (comp == null)
+                    {
+                        error = "Component '" + compName + "' not found on '" + objectName + "'.";
+                        return false;
+                    }
+                    rootTarget = comp;
+                }
+            }
+            else if (!string.IsNullOrEmpty(compName))
+            {
+                Type? foundType = ResolveTypeByName(compName);
+                if (foundType == null)
+                {
+                    error = "Type not found: " + compName;
+                    return false;
+                }
+                if (typeof(UnityEngine.Object).IsAssignableFrom(foundType))
+                {
+                    rootTarget = UnityEngine.Object.FindAnyObjectByType(foundType, FindObjectsInactive.Include);
+                    if (rootTarget == null) staticType = foundType;
+                }
+                else
+                {
+                    staticType = foundType;
+                }
+            }
+            else
+            {
+                error = "eval_field requires 'object'/'gameObject' or 'component'/'type'.";
+                return false;
+            }
+
+            object? current = rootTarget;
+            Type? currentType = rootTarget != null ? rootTarget.GetType() : staticType;
+
+            if (!string.IsNullOrEmpty(memberPath))
+            {
+                string[] segments = memberPath.Split('.');
+                for (int i = 0; i < segments.Length; i++)
+                {
+                    string seg = segments[i].Trim();
+                    if (string.IsNullOrEmpty(seg)) continue;
+                    if (currentType == null)
+                    {
+                        error = "Null encountered before member '" + seg + "'.";
+                        return false;
+                    }
+                    if (!TryReadMember(current, currentType, seg, out object? nextVal, out string? memberErr))
+                    {
+                        error = memberErr;
+                        return false;
+                    }
+                    current = nextVal;
+                    currentType = current?.GetType();
+                }
+            }
+
+            w.BeginObject();
+            w.WriteKeyString("type", current != null ? current.GetType().FullName : "null", false);
+            w.Comma();
+            w.WriteKey("value");
+            WriteReflectedValue(w, current, 0);
+            w.EndObject();
+            return true;
+        }
+
+        private List<UiElementInfo> CollectElements(bool includeOffscreen, int maxElements)
+        {
+            var result = new List<UiElementInfo>(64);
+            float sw = Math.Max(1, Screen.width);
+            float sh = Math.Max(1, Screen.height);
+
+#if LOCALPILOT_UGUI
+            CollectUguiElements(result, sw, sh, includeOffscreen, maxElements);
+#endif
+            if (result.Count < maxElements)
+                CollectUitkElements(result, sw, sh, includeOffscreen, maxElements);
+
+            return result;
+        }
+
+#if LOCALPILOT_UGUI
+        private void CollectUguiElements(List<UiElementInfo> result, float sw, float sh, bool includeOffscreen, int maxElements)
+        {
+            var seen = new HashSet<GameObject>();
+#if UNITY_6000_4_OR_NEWER
+            var canvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude);
+#else
+            var canvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+#endif
+
+            for (int c = 0; c < canvases.Length && result.Count < maxElements; c++)
+            {
+                Canvas canvas = canvases[c];
+                if (canvas == null || !canvas.isActiveAndEnabled || !canvas.isRootCanvas) continue;
+
+                UnityEngine.Camera? cam = canvas.renderMode == RenderMode.ScreenSpaceOverlay
+                    ? null
+                    : (canvas.worldCamera != null ? canvas.worldCamera : UnityEngine.Camera.main);
+
+                // Interactive Selectables first (Button, Toggle, Slider, InputField, TMP_InputField, Dropdown)
+                var selectables = canvas.GetComponentsInChildren<Selectable>(false);
+                for (int i = 0; i < selectables.Length && result.Count < maxElements; i++)
+                {
+                    Selectable sel = selectables[i];
+                    if (sel == null || !sel.isActiveAndEnabled) continue;
+                    GameObject go = sel.gameObject;
+                    if (!seen.Add(go)) continue;
+                    if (!IsCanvasGroupVisible(go)) continue;
+                    if (!TryComputeRect(go.transform as RectTransform, cam, sw, sh, includeOffscreen, out var r)) continue;
+
+                    string kind = "selectable";
+                    string extra = string.Empty;
+                    string label = ExtractChildText(go);
+
+                    if (sel is UnityEngine.UI.Button) kind = "button";
+                    else if (sel is UnityEngine.UI.Toggle tog) { kind = "toggle"; extra = tog.isOn ? "true" : "false"; }
+                    else if (sel is UnityEngine.UI.Slider sld) { kind = "slider"; extra = sld.value.ToString("G4"); }
+                    else if (sel is TMP_InputField tmpIn) { kind = "input"; extra = tmpIn.text ?? string.Empty; if (string.IsNullOrEmpty(label)) label = extra; }
+                    else if (sel is InputField legacyIn) { kind = "input"; extra = legacyIn.text ?? string.Empty; if (string.IsNullOrEmpty(label)) label = extra; }
+                    else if (sel is TMP_Dropdown tmpDd) { kind = "dropdown"; extra = tmpDd.value.ToString(); }
+                    else if (sel is Dropdown legacyDd) { kind = "dropdown"; extra = legacyDd.value.ToString(); }
+
+                    // Mark direct label children as seen so we don't duplicate button text as standalone text
+                    MarkChildTextSeen(go, seen);
+
+                    result.Add(new UiElementInfo
+                    {
+                        Id = "ugui:" + GetObjectIdString(go),
+                        Kind = kind,
+                        System = "ugui",
+                        Name = go.name,
+                        Path = BuildHierarchyPath(go.transform),
+                        Text = label,
+                        Interactable = sel.IsInteractable(),
+                        Visible = true,
+                        Nx = r.Nx, Ny = r.Ny, Nw = r.Nw, Nh = r.Nh,
+                        Px = r.Px, Py = r.Py,
+                        ExtraValue = extra,
+                        UguiObject = go
+                    });
+                }
+
+                // Standalone TMP_Text
+                var tmpTexts = canvas.GetComponentsInChildren<TMP_Text>(false);
+                for (int i = 0; i < tmpTexts.Length && result.Count < maxElements; i++)
+                {
+                    TMP_Text txt = tmpTexts[i];
+                    if (txt == null || !txt.isActiveAndEnabled || string.IsNullOrWhiteSpace(txt.text)) continue;
+                    GameObject go = txt.gameObject;
+                    if (!seen.Add(go)) continue;
+                    if (!IsCanvasGroupVisible(go)) continue;
+                    if (!TryComputeRect(txt.rectTransform, cam, sw, sh, includeOffscreen, out var r)) continue;
+
+                    result.Add(new UiElementInfo
+                    {
+                        Id = "ugui:" + GetObjectIdString(go),
+                        Kind = "text",
+                        System = "ugui",
+                        Name = go.name,
+                        Path = BuildHierarchyPath(go.transform),
+                        Text = TrimText(txt.text, 200),
+                        Interactable = false,
+                        Visible = true,
+                        Nx = r.Nx, Ny = r.Ny, Nw = r.Nw, Nh = r.Nh,
+                        Px = r.Px, Py = r.Py,
+                        ExtraValue = string.Empty,
+                        UguiObject = go
+                    });
+                }
+
+                // Standalone legacy Text
+                var legacyTexts = canvas.GetComponentsInChildren<Text>(false);
+                for (int i = 0; i < legacyTexts.Length && result.Count < maxElements; i++)
+                {
+                    Text txt = legacyTexts[i];
+                    if (txt == null || !txt.isActiveAndEnabled || string.IsNullOrWhiteSpace(txt.text)) continue;
+                    GameObject go = txt.gameObject;
+                    if (!seen.Add(go)) continue;
+                    if (!IsCanvasGroupVisible(go)) continue;
+                    if (!TryComputeRect(txt.rectTransform, cam, sw, sh, includeOffscreen, out var r)) continue;
+
+                    result.Add(new UiElementInfo
+                    {
+                        Id = "ugui:" + GetObjectIdString(go),
+                        Kind = "text",
+                        System = "ugui",
+                        Name = go.name,
+                        Path = BuildHierarchyPath(go.transform),
+                        Text = TrimText(txt.text, 200),
+                        Interactable = false,
+                        Visible = true,
+                        Nx = r.Nx, Ny = r.Ny, Nw = r.Nw, Nh = r.Nh,
+                        Px = r.Px, Py = r.Py,
+                        ExtraValue = string.Empty,
+                        UguiObject = go
+                    });
+                }
+            }
+        }
+
+        private struct ScreenBounds
+        {
+            public float Nx, Ny, Nw, Nh, Px, Py;
+        }
+
+        private bool TryComputeRect(RectTransform? rt, UnityEngine.Camera? cam, float sw, float sh, bool includeOffscreen, out ScreenBounds bounds)
+        {
+            bounds = default;
+            if (rt == null) return false;
+            rt.GetWorldCorners(_worldCorners);
+
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minY = float.MaxValue, maxY = float.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 sp = RectTransformUtility.WorldToScreenPoint(cam, _worldCorners[i]);
+                if (sp.x < minX) minX = sp.x;
+                if (sp.x > maxX) maxX = sp.x;
+                if (sp.y < minY) minY = sp.y;
+                if (sp.y > maxY) maxY = sp.y;
+            }
+
+            float w = maxX - minX;
+            float h = maxY - minY;
+            if (w < 1f || h < 1f) return false;
+
+            if (!includeOffscreen && (maxX < 0f || minX > sw || maxY < 0f || minY > sh))
+                return false;
+
+            float cx = (minX + maxX) * 0.5f;
+            float cy = (minY + maxY) * 0.5f;
+            bounds.Px = cx;
+            bounds.Py = cy;
+            bounds.Nx = cx / sw;
+            bounds.Ny = 1f - (cy / sh); // top-left normalized [0,1]
+            bounds.Nw = w / sw;
+            bounds.Nh = h / sh;
+            return true;
+        }
+
+        private static bool IsCanvasGroupVisible(GameObject go)
+        {
+            Transform? t = go.transform;
+            while (t != null)
+            {
+                if (t.TryGetComponent<CanvasGroup>(out var cg) && cg.alpha <= 0.01f)
+                    return false;
+                t = t.parent;
+            }
+            return true;
+        }
+
+        private static string ExtractChildText(GameObject go)
+        {
+            var tmp = go.GetComponentInChildren<TMP_Text>(false);
+            if (tmp != null && !string.IsNullOrWhiteSpace(tmp.text))
+                return TrimText(tmp.text, 160);
+            var legacy = go.GetComponentInChildren<Text>(false);
+            if (legacy != null && !string.IsNullOrWhiteSpace(legacy.text))
+                return TrimText(legacy.text, 160);
+            return string.Empty;
+        }
+
+        private static void MarkChildTextSeen(GameObject go, HashSet<GameObject> seen)
+        {
+            var tmps = go.GetComponentsInChildren<TMP_Text>(false);
+            for (int i = 0; i < tmps.Length; i++)
+                if (tmps[i] != null) seen.Add(tmps[i].gameObject);
+            var legs = go.GetComponentsInChildren<Text>(false);
+            for (int i = 0; i < legs.Length; i++)
+                if (legs[i] != null) seen.Add(legs[i].gameObject);
+        }
+
+        private static string GetObjectIdString(UnityEngine.Object obj)
+        {
+#if UNITY_6000_4_OR_NEWER
+            return obj.GetEntityId().ToString();
+#else
+            return obj.GetInstanceID().ToString();
+#endif
+        }
+
+        private static bool ExecuteUguiSemantic(GameObject go, string action, JsonNode args, out string summary, out string? error)
+        {
+            error = null;
+            summary = string.Empty;
+
+            if (action == "toggle")
+            {
+                var tog = go.GetComponent<UnityEngine.UI.Toggle>();
+                if (tog == null) { error = "Target is not a Toggle."; return false; }
+                bool next = args.HasKey("value") ? args.GetBool("value", !tog.isOn) : !tog.isOn;
+                tog.isOn = next;
+                summary = "toggle:" + next;
+                return true;
+            }
+
+            if (action == "set_value")
+            {
+                if (go.TryGetComponent<UnityEngine.UI.Slider>(out var slider))
+                {
+                    slider.value = args.GetFloat("value", slider.value);
+                    summary = "slider:" + slider.value.ToString("G4");
+                    return true;
+                }
+                if (go.TryGetComponent<UnityEngine.UI.Toggle>(out var tog))
+                {
+                    tog.isOn = args.GetBool("value", !tog.isOn);
+                    summary = "toggle:" + tog.isOn;
+                    return true;
+                }
+                error = "Target does not support set_value.";
+                return false;
+            }
+
+            if (action == "set_text" || action == "type")
+            {
+                string text = args.GetString("text", args.GetString("value", string.Empty));
+                if (go.TryGetComponent<TMP_InputField>(out var tmpIn))
+                {
+                    tmpIn.text = text;
+                    tmpIn.onEndEdit?.Invoke(text);
+                    summary = "tmp_input_set";
+                    return true;
+                }
+                if (go.TryGetComponent<InputField>(out var legIn))
+                {
+                    legIn.text = text;
+                    legIn.onEndEdit?.Invoke(text);
+                    summary = "input_set";
+                    return true;
+                }
+                error = "Target is not an InputField.";
+                return false;
+            }
+
+            // Semantic ExecuteEvents click
+            EventSystem? es = EventSystem.current;
+            var ped = new PointerEventData(es)
+            {
+                button = PointerEventData.InputButton.Left,
+                clickCount = 1
+            };
+
+            ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerEnterHandler);
+            ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerDownHandler);
+            bool clicked = ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerClickHandler);
+            ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerUpHandler);
+            ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerExitHandler);
+
+            if (!clicked && go.TryGetComponent<UnityEngine.UI.Button>(out var btn) && btn.IsInteractable())
+            {
+                btn.onClick?.Invoke();
+                clicked = true;
+            }
+
+            summary = clicked ? ("semantic_click:" + go.name) : ("semantic_dispatched:" + go.name);
+            return true;
+        }
+#endif
+
+        private void CollectUitkElements(List<UiElementInfo> result, float sw, float sh, bool includeOffscreen, int maxElements)
+        {
+#if UNITY_6000_4_OR_NEWER
+            var docs = UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude);
+#else
+            var docs = UnityEngine.Object.FindObjectsByType<UIDocument>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+#endif
+            for (int d = 0; d < docs.Length && result.Count < maxElements; d++)
+            {
+                UIDocument doc = docs[d];
+                if (doc == null || !doc.isActiveAndEnabled || doc.rootVisualElement == null) continue;
+                string docPrefix = doc.gameObject.name;
+                TraverseUitk(doc.rootVisualElement, docPrefix, result, sw, sh, includeOffscreen, maxElements);
+            }
+        }
+
+        private void TraverseUitk(VisualElement el, string pathPrefix, List<UiElementInfo> result, float sw, float sh, bool includeOffscreen, int maxElements)
+        {
+            if (el == null || result.Count >= maxElements) return;
+            var style = el.resolvedStyle;
+            if (style.display == DisplayStyle.None || style.visibility == Visibility.Hidden || style.opacity <= 0.01f)
+                return;
+
+            string seg = !string.IsNullOrEmpty(el.name) ? el.name : el.GetType().Name;
+            string path = pathPrefix + "/" + seg;
+
+            string? kind = null;
+            string text = string.Empty;
+            string extra = string.Empty;
+            bool interactable = el.enabledInHierarchy;
+
+            if (el is UnityEngine.UIElements.Button btn) { kind = "uitk_button"; text = btn.text ?? string.Empty; }
+            else if (el is UnityEngine.UIElements.Toggle tog) { kind = "uitk_toggle"; text = tog.label ?? string.Empty; extra = tog.value ? "true" : "false"; }
+            else if (el is UnityEngine.UIElements.Slider sld) { kind = "uitk_slider"; text = sld.label ?? string.Empty; extra = sld.value.ToString("G4"); }
+            else if (el is TextField tf) { kind = "uitk_textfield"; text = tf.label ?? string.Empty; extra = tf.value ?? string.Empty; }
+            else if (el is Label lbl && !string.IsNullOrWhiteSpace(lbl.text)) { kind = "uitk_label"; text = lbl.text; interactable = false; }
+
+            if (kind != null)
+            {
+                Rect wb = el.worldBound;
+                Rect panelRect = el.panel?.visualTree?.layout ?? new Rect(0, 0, sw, sh);
+                float pw = Math.Max(1f, panelRect.width);
+                float ph = Math.Max(1f, panelRect.height);
+
+                if (wb.width >= 1f && wb.height >= 1f)
+                {
+                    float nx = (wb.x + wb.width * 0.5f) / pw;
+                    float ny = (wb.y + wb.height * 0.5f) / ph;
+                    float nw = wb.width / pw;
+                    float nh = wb.height / ph;
+                    bool onScreen = (nx + nw * 0.5f) >= 0f && (nx - nw * 0.5f) <= 1f &&
+                                    (ny + nh * 0.5f) >= 0f && (ny - nh * 0.5f) <= 1f;
+                    if (includeOffscreen || onScreen)
+                    {
+                        result.Add(new UiElementInfo
+                        {
+                            Id = "uitk:" + path,
+                            Kind = kind,
+                            System = "uitk",
+                            Name = seg,
+                            Path = path,
+                            Text = TrimText(text, 200),
+                            Interactable = interactable,
+                            Visible = true,
+                            Nx = nx, Ny = ny, Nw = nw, Nh = nh,
+                            Px = nx * sw, Py = (1f - ny) * sh,
+                            ExtraValue = extra,
+                            UitkElement = el
+                        });
+                    }
+                }
+            }
+
+            int childCount = el.childCount;
+            for (int i = 0; i < childCount && result.Count < maxElements; i++)
+                TraverseUitk(el[i], path, result, sw, sh, includeOffscreen, maxElements);
+        }
+
+        private static bool ExecuteUitkSemantic(VisualElement el, string action, JsonNode args, out string summary, out string? error)
+        {
+            error = null;
+            if (action == "toggle" && el is UnityEngine.UIElements.Toggle tog)
+            {
+                tog.value = args.HasKey("value") ? args.GetBool("value", !tog.value) : !tog.value;
+                summary = "uitk_toggle:" + tog.value;
+                return true;
+            }
+            if (action == "set_value" && el is UnityEngine.UIElements.Slider sld)
+            {
+                sld.value = args.GetFloat("value", sld.value);
+                summary = "uitk_slider:" + sld.value.ToString("G4");
+                return true;
+            }
+            if ((action == "set_text" || action == "type") && el is TextField tf)
+            {
+                tf.value = args.GetString("text", args.GetString("value", string.Empty));
+                summary = "uitk_text_set";
+                return true;
+            }
+
+            using (var evt = ClickEvent.GetPooled())
+            {
+                evt.target = el;
+                el.SendEvent(evt);
+            }
+            summary = "uitk_click:" + el.name;
+            return true;
+        }
+
+        private static bool MatchesRole(UiElementInfo el, string role)
+        {
+            if (string.IsNullOrEmpty(role)) return true;
+            if (string.Equals(el.Kind, role, StringComparison.OrdinalIgnoreCase)) return true;
+            if (el.Kind.StartsWith("uitk_", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(el.Kind.Substring(5), role, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        private static bool TryFindTarget(List<UiElementInfo> elements, JsonNode args, out UiElementInfo target)
+        {
+            string id = args.GetString("id", string.Empty);
+            string path = args.GetString("path", string.Empty);
+            string name = args.GetString("name", string.Empty);
+            string text = args.GetString("text", args.GetString("label", string.Empty));
+            string role = args.GetString("role", args.GetString("kind", string.Empty));
+
+            for (int i = 0; i < elements.Count; i++)
+            {
+                var el = elements[i];
+                if (!MatchesRole(el, role)) continue;
+                if (!string.IsNullOrEmpty(id) && string.Equals(el.Id, id, StringComparison.Ordinal)) { target = el; return true; }
+                if (!string.IsNullOrEmpty(path) && string.Equals(el.Path, path, StringComparison.OrdinalIgnoreCase)) { target = el; return true; }
+            }
+            for (int i = 0; i < elements.Count; i++)
+            {
+                var el = elements[i];
+                if (!MatchesRole(el, role)) continue;
+                if (!string.IsNullOrEmpty(name) && string.Equals(el.Name, name, StringComparison.OrdinalIgnoreCase)) { target = el; return true; }
+            }
+            if (!string.IsNullOrEmpty(text))
+            {
+                // Exact match first, preferring interactable elements
+                for (int i = 0; i < elements.Count; i++)
+                {
+                    var el = elements[i];
+                    if (!MatchesRole(el, role)) continue;
+                    if (el.Interactable && string.Equals(el.Text, text, StringComparison.OrdinalIgnoreCase)) { target = el; return true; }
+                }
+                // Substring match
+                for (int i = 0; i < elements.Count; i++)
+                {
+                    var el = elements[i];
+                    if (!MatchesRole(el, role)) continue;
+                    if (el.Interactable && el.Text.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0) { target = el; return true; }
+                }
+                for (int i = 0; i < elements.Count; i++)
+                {
+                    var el = elements[i];
+                    if (!MatchesRole(el, role)) continue;
+                    if (el.Text.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0) { target = el; return true; }
+                }
+            }
+            else if (string.IsNullOrEmpty(id) && string.IsNullOrEmpty(path) && string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(role))
+            {
+                // Role-only selector: prefer interactable match first
+                for (int i = 0; i < elements.Count; i++)
+                {
+                    var el = elements[i];
+                    if (el.Interactable && MatchesRole(el, role)) { target = el; return true; }
+                }
+                for (int i = 0; i < elements.Count; i++)
+                {
+                    var el = elements[i];
+                    if (MatchesRole(el, role)) { target = el; return true; }
+                }
+            }
+
+            target = default;
+            return false;
+        }
+
+        private string BuildHierarchyPath(Transform t)
+        {
+            var stack = new Stack<string>(8);
+            Transform? cur = t;
+            while (cur != null)
+            {
+                stack.Push(cur.name);
+                cur = cur.parent;
+            }
+            _pathBuilder.Clear();
+            while (stack.Count > 0)
+            {
+                if (_pathBuilder.Length > 0) _pathBuilder.Append('/');
+                _pathBuilder.Append(stack.Pop());
+            }
+            return _pathBuilder.ToString();
+        }
+
+        private static string TrimText(string s, int maxLen)
+        {
+            string trimmed = s.Trim();
+            return trimmed.Length <= maxLen ? trimmed : trimmed.Substring(0, maxLen);
+        }
+
+        private static void WriteSceneObjectsList(BridgeJsonWriter w, int limit)
+        {
+            w.BeginObject();
+            w.WriteKey("objects");
+            w.BeginArray();
+            int written = 0;
+            int sc = SceneManager.sceneCount;
+            var roots = new List<GameObject>(64);
+            for (int s = 0; s < sc && written < limit; s++)
+            {
+                Scene scene = SceneManager.GetSceneAt(s);
+                if (!scene.isLoaded) continue;
+                roots.Clear();
+                scene.GetRootGameObjects(roots);
+                for (int r = 0; r < roots.Count && written < limit; r++)
+                {
+                    GameObject go = roots[r];
+                    if (go == null) continue;
+                    if (written > 0) w.Comma();
+                    w.BeginObject();
+                    w.WriteKeyString("name", go.name, false);
+                    w.WriteKeyBool("active", go.activeInHierarchy, true);
+                    w.WriteKeyString("scene", scene.name, true);
+                    w.EndObject();
+                    written++;
+                }
+            }
+            w.EndArray();
+            w.EndObject();
+        }
+
+        private static GameObject? FindGameObjectByNameOrPath(string nameOrPath)
+        {
+            GameObject? direct = GameObject.Find(nameOrPath);
+            if (direct != null) return direct;
+
+            int sc = SceneManager.sceneCount;
+            var roots = new List<GameObject>(64);
+            for (int s = 0; s < sc; s++)
+            {
+                Scene scene = SceneManager.GetSceneAt(s);
+                if (!scene.isLoaded) continue;
+                roots.Clear();
+                scene.GetRootGameObjects(roots);
+                for (int r = 0; r < roots.Count; r++)
+                {
+                    Transform? found = FindTransformRecursive(roots[r].transform, nameOrPath);
+                    if (found != null) return found.gameObject;
+                }
+            }
+            return null;
+        }
+
+        private static Transform? FindTransformRecursive(Transform t, string name)
+        {
+            if (string.Equals(t.name, name, StringComparison.Ordinal)) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                Transform? f = FindTransformRecursive(t.GetChild(i), name);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        private static Component? FindComponentOnObject(GameObject go, string compName)
+        {
+            var comps = go.GetComponents<Component>();
+            for (int i = 0; i < comps.Length; i++)
+            {
+                Component c = comps[i];
+                if (c == null) continue;
+                Type t = c.GetType();
+                if (string.Equals(t.Name, compName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t.FullName, compName, StringComparison.OrdinalIgnoreCase))
+                    return c;
+            }
+            return null;
+        }
+
+        private static Type? ResolveTypeByName(string typeName)
+        {
+            Type? direct = Type.GetType(typeName, false, true);
+            if (direct != null) return direct;
+#if UNITY_EDITOR
+            var compTypes = UnityEditor.TypeCache.GetTypesDerivedFrom<Component>();
+            for (int i = 0; i < compTypes.Count; i++)
+            {
+                Type t = compTypes[i];
+                if (string.Equals(t.Name, typeName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t.FullName, typeName, StringComparison.OrdinalIgnoreCase))
+                    return t;
+            }
+            var objTypes = UnityEditor.TypeCache.GetTypesDerivedFrom<UnityEngine.Object>();
+            for (int i = 0; i < objTypes.Count; i++)
+            {
+                Type t = objTypes[i];
+                if (string.Equals(t.Name, typeName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t.FullName, typeName, StringComparison.OrdinalIgnoreCase))
+                    return t;
+            }
+            return null;
+#else
+#pragma warning disable UAC0005
+            var asms = AppDomain.CurrentDomain.GetAssemblies();
+#pragma warning restore UAC0005
+            for (int i = 0; i < asms.Length; i++)
+            {
+                try
+                {
+                    Type? t = asms[i].GetType(typeName, false, true);
+                    if (t != null) return t;
+                    var types = asms[i].GetTypes();
+                    for (int k = 0; k < types.Length; k++)
+                    {
+                        if (string.Equals(types[k].Name, typeName, StringComparison.OrdinalIgnoreCase))
+                            return types[k];
+                    }
+                }
+                catch { }
+            }
+            return null;
+#endif
+        }
+
+        private static bool TryReadMember(object? instance, Type type, string memberName, out object? value, out string? error)
+        {
+            value = null;
+            error = null;
+            BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.IgnoreCase |
+                                 (instance != null ? BindingFlags.Instance : BindingFlags.Static);
+
+            PropertyInfo? prop = type.GetProperty(memberName, flags);
+            if (prop != null && prop.GetIndexParameters().Length == 0)
+            {
+                value = prop.GetValue(instance);
+                return true;
+            }
+            FieldInfo? field = type.GetField(memberName, flags);
+            if (field != null)
+            {
+                value = field.GetValue(instance);
+                return true;
+            }
+            // Safe parameterless read-only getter methods (e.g. ReadLifecycle, ReadSnapshot)
+            MethodInfo? method = type.GetMethod(memberName, flags, null, Type.EmptyTypes, null);
+            if (method != null && method.ReturnType != typeof(void))
+            {
+                value = method.Invoke(instance, null);
+                return true;
+            }
+            // Support "GameObject.Component.Member" traversal
+            if (instance is GameObject goInst)
+            {
+                Component? comp = FindComponentOnObject(goInst, memberName);
+                if (comp != null)
+                {
+                    value = comp;
+                    return true;
+                }
+            }
+
+            error = "Member '" + memberName + "' not found on type " + type.FullName;
+            return false;
+        }
+
+        private static void WriteReflectedValue(BridgeJsonWriter w, object? val, int depth)
+        {
+            if (val == null || (val is UnityEngine.Object uo && uo == null))
+            {
+                w.WriteNull();
+                return;
+            }
+            if (val is bool b) { w.WriteBool(b); return; }
+            if (val is string s) { w.WriteString(s); return; }
+            if (val is int i) { w.WriteInt(i); return; }
+            if (val is long l) { w.WriteInt(l); return; }
+            if (val is short sh) { w.WriteInt(sh); return; }
+            if (val is byte by) { w.WriteInt(by); return; }
+            if (val is float f) { w.WriteNumber(f, 4); return; }
+            if (val is double d) { w.WriteNumber(d, 4); return; }
+            if (val is Enum e) { w.WriteString(e.ToString()); return; }
+            if (val is Vector2 v2)
+            {
+                w.BeginObject(); w.WriteKeyNumber("x", v2.x, false, 4); w.WriteKeyNumber("y", v2.y, true, 4); w.EndObject();
+                return;
+            }
+            if (val is Vector3 v3)
+            {
+                w.BeginObject(); w.WriteKeyNumber("x", v3.x, false, 4); w.WriteKeyNumber("y", v3.y, true, 4); w.WriteKeyNumber("z", v3.z, true, 4); w.EndObject();
+                return;
+            }
+            if (val is Quaternion q)
+            {
+                w.BeginObject(); w.WriteKeyNumber("x", q.x, false, 4); w.WriteKeyNumber("y", q.y, true, 4); w.WriteKeyNumber("z", q.z, true, 4); w.WriteKeyNumber("w", q.w, true, 4); w.EndObject();
+                return;
+            }
+            if (val is Rect rect)
+            {
+                w.BeginObject(); w.WriteKeyNumber("x", rect.x, false, 2); w.WriteKeyNumber("y", rect.y, true, 2); w.WriteKeyNumber("w", rect.width, true, 2); w.WriteKeyNumber("h", rect.height, true, 2); w.EndObject();
+                return;
+            }
+            if (depth >= 2)
+            {
+                w.WriteString(val.ToString());
+                return;
+            }
+            if (val is IEnumerable enumerable)
+            {
+                w.BeginArray();
+                int idx = 0;
+                foreach (object? item in enumerable)
+                {
+                    if (idx >= 64) break;
+                    if (idx > 0) w.Comma();
+                    WriteReflectedValue(w, item, depth + 1);
+                    idx++;
+                }
+                w.EndArray();
+                return;
+            }
+
+            // Shallow public property/field summary for structs/DTOs
+            Type t = val.GetType();
+            var props = t.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            var fields = t.GetFields(BindingFlags.Public | BindingFlags.Instance);
+            if (props.Length == 0 && fields.Length == 0)
+            {
+                w.WriteString(val.ToString());
+                return;
+            }
+
+            w.BeginObject();
+            int count = 0;
+            for (int p = 0; p < props.Length && count < 24; p++)
+            {
+                var prop = props[p];
+                if (!prop.CanRead || prop.GetIndexParameters().Length > 0) continue;
+                try
+                {
+                    object? pv = prop.GetValue(val);
+                    if (count > 0) w.Comma();
+                    w.WriteKey(prop.Name);
+                    WriteReflectedValue(w, pv, depth + 1);
+                    count++;
+                }
+                catch { }
+            }
+            for (int fl = 0; fl < fields.Length && count < 24; fl++)
+            {
+                try
+                {
+                    object? fv = fields[fl].GetValue(val);
+                    if (count > 0) w.Comma();
+                    w.WriteKey(fields[fl].Name);
+                    WriteReflectedValue(w, fv, depth + 1);
+                    count++;
+                }
+                catch { }
+            }
+            w.EndObject();
+        }
+    }
+}
+#endif

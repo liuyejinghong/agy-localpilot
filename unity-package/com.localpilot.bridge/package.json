@@ -1,0 +1,19 @@
+{
+  "name": "com.localpilot.bridge",
+  "version": "0.1.0",
+  "displayName": "Agy LocalPilot Bridge",
+  "description": "Zero-GC local playtest bridge for Unity 6 with UDS/TCP binary framing, AsyncGPUReadback JPEG ring buffer, ProfilerRecorder telemetry, virtual InputSystem hands, UI/scene probe, and anomaly detectors.",
+  "unity": "6000.0",
+  "license": "MIT",
+  "author": {
+    "name": "liuyejinghong"
+  },
+  "keywords": [
+    "playtest",
+    "automation",
+    "bridge",
+    "telemetry",
+    "localpilot"
+  ],
+  "dependencies": {}
+}

@@ -1,0 +1,82 @@
+{
+  "timestamp": "2026-11-30T07:04:07Z",
+  "project": "<workspace>/yudian-game/repo/unity",
+  "unityVersion": "6000.6.6f1",
+  "scene": "Assets/Yudian/Scenes/Player.unity",
+  "harness": "examples/yudian_solar_harness.py",
+  "runId": "run-1796022218-c314a4",
+  "status": "completed",
+  "elapsedSec": 3.98,
+  "wallClockSec": 4.58,
+  "stepsCompleted": 6,
+  "totalSteps": 6,
+  "steps": [
+    {
+      "name": "home_to_newgame",
+      "title": "Home -> New Game",
+      "state": "done"
+    },
+    {
+      "name": "select_slot_and_start",
+      "title": "Select Slot & Start",
+      "state": "done"
+    },
+    {
+      "name": "open_build_menu",
+      "title": "Open Build Menu",
+      "state": "done"
+    },
+    {
+      "name": "select_solar_array",
+      "title": "Select Solar Array",
+      "state": "done"
+    },
+    {
+      "name": "rotate_orientation",
+      "title": "Rotate Orientation",
+      "state": "done"
+    },
+    {
+      "name": "scan_and_place_solar",
+      "title": "Scan & Place Solar Preview",
+      "state": "done"
+    }
+  ],
+  "visualVerification": {
+    "solarArraySelected": true,
+    "orientationRotatedDeg": 90,
+    "placementSubmittedToastVisible": true,
+    "overlayHudVisible": true
+  },
+  "framesCaptured": 6,
+  "latestFrameResolution": "960x540",
+  "latestFrameBytes": 43884,
+  "telemetrySamples": 4,
+  "issuesLogged": 3,
+  "issuesDeduplicated": 1,
+  "fps": 46.71,
+  "fps1Low": 2.45,
+  "maxHitchMs": 407.43,
+  "monoUsedMb": 957.3,
+  "totalAllocMb": 4327.93,
+  "goCount": 3048,
+  "bridgeOverheadMs": 0.0077,
+  "bridgeOverheadMsRecording4Hz": 0.0558,
+  "bridgeOverheadMsActiveBurst15Hz": 1.4741,
+  "bridgeOverheadMsActiveBurstMax": 2.1452,
+  "bridgeGcBytes": 0,
+  "runnerRssMb": 22.58,
+  "sidecarVerified": {
+    "apiStateOk": true,
+    "apiFrameOk": true,
+    "apiFrameContentType": "image/jpeg",
+    "apiFrameBytes": 43884,
+    "sseEventsReceived": 14
+  },
+  "cacheArtifacts": {
+    "activeRun": "~/.cache/agy-localpilot/state/active_run.json",
+    "telemetryJsonl": "~/.cache/agy-localpilot/runs/run-1796022218-c314a4/telemetry.jsonl",
+    "issuesJsonl": "~/.cache/agy-localpilot/runs/run-1796022218-c314a4/issues.jsonl",
+    "latestFrame": "~/.cache/agy-localpilot/runs/run-1796022218-c314a4/latest_frame.jpg"
+  }
+}

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="frame-src 'none'; child-src 'none'" />
+  <title>Agy LocalPilot</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="shell">
+    <header class="header">
+      <div class="header-left">
+        <h1 class="title">Agy LocalPilot</h1>
+        <span id="app-version" class="app-version tabular-nums">__PLUGIN_VERSION__</span>
+        <span id="live-pill" class="live-pill" role="status" title="SSE 实时连接状态">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="live-label">连接中</span>
+        </span>
+      </div>
+      <div class="header-right">
+        <button id="btn-preflight-refresh" type="button" class="icon-btn" title="重新检测 30% 本机预检与 Colab 状态">↻</button>
+      </div>
+    </header>
+
+    <div id="toast-banner" class="toast-banner hidden"></div>
+
+    <!-- Section 1: Engine & 30% Preflight Bar -->
+    <section class="section" aria-label="引擎与30%本机预检">
+      <div class="section-head">
+        <div class="section-title-group">
+          <span class="section-title">引擎 &amp; 30% 预检</span>
+          <span id="hw-meta" class="section-note tabular-nums">检测中…</span>
+        </div>
+        <span id="service-badge" class="pill pill-muted">决策服务休眠</span>
+      </div>
+
+      <div id="tier-grid" class="tier-grid" role="radiogroup" aria-label="决策模型档位">
+        <button type="button" class="tier-card" data-tier="best">
+          <div class="tier-top">
+            <span class="tier-name">最佳性能 27B</span>
+            <span class="tier-badge badge-amber" data-tier-badge="best">检测中</span>
+          </div>
+          <div class="tier-sub tabular-nums" data-tier-meta="best">baselabs/mammoth-1</div>
+        </button>
+        <button type="button" class="tier-card" data-tier="balanced">
+          <div class="tier-top">
+            <span class="tier-name">均衡性能 9B</span>
+            <span class="tier-badge badge-green" data-tier-badge="balanced">检测中</span>
+          </div>
+          <div class="tier-sub tabular-nums" data-tier-meta="balanced">baselabs/elephant-1</div>
+        </button>
+        <button type="button" class="tier-card" data-tier="cloud">
+          <div class="tier-top">
+            <span class="tier-name">云端 API</span>
+            <span class="tier-badge badge-blue" data-tier-badge="cloud">0% 本机</span>
+          </div>
+          <div class="tier-sub tabular-nums" data-tier-meta="cloud">gemini-decision-1</div>
+        </button>
+      </div>
+
+      <div class="colab-bar">
+        <div class="colab-head">
+          <span id="colab-auth-label" class="section-note">Colab 预热进度</span>
+          <button id="btn-stop-colab" type="button" class="danger-btn">停止 Colab</button>
+        </div>
+        <div id="warmup-steps" class="warmup-steps">
+          <div class="wstep" data-wstep="allocating_gpu"><span class="wdot"></span>分配GPU</div>
+          <div class="warrow">→</div>
+          <div class="wstep" data-wstep="loading_weights"><span class="wdot"></span>加载权重</div>
+          <div class="warrow">→</div>
+          <div class="wstep" data-wstep="starting_server"><span class="wdot"></span>启动服务</div>
+          <div class="warrow">→</div>
+          <div class="wstep" data-wstep="ready"><span class="wdot"></span>隧道就绪</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Live Run Progress Card -->
+    <section class="section" aria-label="实时运行进度">
+      <div class="section-head">
+        <div class="section-title-group">
+          <span class="section-title">实时试玩进度</span>
+          <span id="run-mode-badge" class="pill pill-muted">IDLE</span>
+        </div>
+        <span id="run-timer" class="section-note tabular-nums">— / —</span>
+      </div>
+
+      <div class="card run-card">
+        <div class="run-body">
+          <div class="run-main">
+            <div class="run-meta-row">
+              <strong id="run-project" class="run-project">等待任务启动</strong>
+              <span id="run-episode" class="badge-muted tabular-nums">Ep —</span>
+            </div>
+            <div id="run-steps" class="step-pipeline">
+              <span class="section-note">无活跃步骤 · 通过 CLI 或 Skill 启动试玩</span>
+            </div>
+            <div class="action-row tabular-nums">
+              <span class="action-label">当前动作</span>
+              <span id="run-action-name" class="action-value">—</span>
+              <span id="run-action-conf" class="action-meta">—</span>
+            </div>
+          </div>
+          <div class="frame-box" title="低频实时游戏画面缩略图">
+            <img id="live-frame" class="live-frame hidden" alt="实时画面" />
+            <div id="frame-empty" class="frame-empty">无画面</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: 4-Category Deduplicated Issue Summary Feed -->
+    <section class="section" aria-label="四类去重问题流">
+      <div class="section-head">
+        <div class="section-title-group">
+          <span class="section-title">问题去重摘要</span>
+          <span id="issue-total-note" class="section-note tabular-nums">0 条</span>
+        </div>
+        <span id="issue-sev-summary" class="section-note tabular-nums"></span>
+      </div>
+
+      <div id="issue-filters" class="filter-bar" role="tablist" aria-label="问题分类过滤">
+        <button type="button" class="filter-btn active" data-cat="all">全部 <span class="cnt tabular-nums" data-cnt="all">0</span></button>
+        <button type="button" class="filter-btn" data-cat="script_error">[脚本报错] <span class="cnt tabular-nums" data-cnt="script_error">0</span></button>
+        <button type="button" class="filter-btn" data-cat="flow_stall">[流程卡死] <span class="cnt tabular-nums" data-cnt="flow_stall">0</span></button>
+        <button type="button" class="filter-btn" data-cat="visual_ui">[画面UI异常] <span class="cnt tabular-nums" data-cnt="visual_ui">0</span></button>
+        <button type="button" class="filter-btn" data-cat="perf_leak">[性能劣化] <span class="cnt tabular-nums" data-cnt="perf_leak">0</span></button>
+      </div>
+
+      <div id="issue-feed" class="card issue-feed">
+        <div class="empty-note">当前无异常记录</div>
+      </div>
+    </section>
+
+    <!-- Section 4: Game Telemetry Sparklines -->
+    <section class="section" aria-label="游戏性能遥测">
+      <div class="section-head">
+        <span class="section-title">性能遥测曲线</span>
+        <span id="bridge-overhead" class="section-note tabular-nums">Bridge — ms</span>
+      </div>
+
+      <div class="spark-grid">
+        <div class="card spark-card">
+          <div class="spark-head">
+            <span class="spark-title">FPS &amp; 1% Low</span>
+            <span id="val-fps" class="spark-val tabular-nums">—</span>
+          </div>
+          <svg id="svg-fps" class="spark-svg" viewBox="0 0 180 42" preserveAspectRatio="none"></svg>
+        </div>
+
+        <div class="card spark-card">
+          <div class="spark-head">
+            <span class="spark-title">Max Hitch ms</span>
+            <span id="val-hitch" class="spark-val tabular-nums">—</span>
+          </div>
+          <svg id="svg-hitch" class="spark-svg" viewBox="0 0 180 42" preserveAspectRatio="none"></svg>
+        </div>
+
+        <div class="card spark-card">
+          <div class="spark-head">
+            <span class="spark-title">Memory MB</span>
+            <span id="val-mem" class="spark-val tabular-nums">—</span>
+          </div>
+          <svg id="svg-mem" class="spark-svg" viewBox="0 0 180 42" preserveAspectRatio="none"></svg>
+        </div>
+
+        <div class="card spark-card">
+          <div class="spark-head">
+            <span class="spark-title">GameObjects &amp; GC</span>
+            <span id="val-go" class="spark-val tabular-nums">—</span>
+          </div>
+          <svg id="svg-go" class="spark-svg" viewBox="0 0 180 42" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

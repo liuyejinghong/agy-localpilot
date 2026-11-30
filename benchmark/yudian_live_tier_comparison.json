@@ -1,0 +1,790 @@
+{
+  "benchmark": "Yudian-Live-4Tier-MultiOption-Shootout",
+  "timestampUtc": "2026-11-30T08:32:21.164134+00:00",
+  "gameBuild": {
+    "product": "Yudian",
+    "commit": "e14d9b9",
+    "unityVersion": "6000.6.6f1",
+    "scene": "Assets/Yudian/Scenes/Player.unity",
+    "mode": "standalone-development-unfocused-virtual-input",
+    "resolution": "1280x720"
+  },
+  "harness": {
+    "path": "examples/yudian_multi_tier_eval.py",
+    "steps": 6,
+    "optionsPerStep": 4,
+    "preferUtility": false,
+    "hardcodedOptionUtilities": false,
+    "decisionEndpoint": "http://127.0.0.1:18910/v1/decide"
+  },
+  "tiers": [
+    {
+      "tierKey": "cloud",
+      "tier": "cloud",
+      "host": "cloud",
+      "model": "gemini-decision-1",
+      "label": "Cloud (gemini-decision-1)",
+      "status": "completed",
+      "success": true,
+      "stepsCompleted": 6,
+      "totalSteps": 6,
+      "elapsedSec": 8.111,
+      "warmupSec": 0.0,
+      "decisionCalls": 6,
+      "distractorPicks": 0,
+      "decisionLatencyP50Ms": 389.584,
+      "decisionLatencyP95Ms": 1037.032,
+      "modelLatencyP50Ms": 388.6,
+      "modelLatencyP95Ms": 815.793,
+      "avgFps": 27.13,
+      "maxHitchMs": 10500.31,
+      "bridgeOverheadMs": 6.7168,
+      "bridgeGcBytes": 0,
+      "telemetrySamples": 12,
+      "localRamMb": 87.17,
+      "localModelRamMb": 0.0,
+      "visualVerification": {
+        "rotated": true,
+        "yawBefore": 0,
+        "yawAfter": 1,
+        "previewSeen": true,
+        "submitted": true,
+        "framesCaptured": 6
+      },
+      "error": "",
+      "decisionTrace": [
+        {
+          "goal": "Advance from the landing menu to begin creating a fresh campaign.",
+          "options": [
+            "open_settings_modal",
+            "open_new_game",
+            "browse_saved_slots",
+            "idle_wait"
+          ],
+          "choice": "open_new_game",
+          "isDistractor": false,
+          "confidence": 1.0,
+          "probabilities": {
+            "open_settings_modal": 0.0,
+            "open_new_game": 1.0,
+            "browse_saved_slots": 0.0,
+            "idle_wait": 0.0
+          },
+          "model": "gemini-decision-1",
+          "tier": "cloud",
+          "wallLatencyMs": 1156.233,
+          "serverLatencyMs": 861.656,
+          "prefixCached": false
+        },
+        {
+          "goal": "Launch into the playable Mars surface using the first save slot.",
+          "options": [
+            "select_slot_2_only",
+            "open_settings_modal",
+            "start_slot_1",
+            "idle_wait"
+          ],
+          "choice": "start_slot_1",
+          "isDistractor": false,
+          "confidence": 0.9998,
+          "probabilities": {
+            "select_slot_2_only": 0.0001,
+            "open_settings_modal": 0.0001,
+            "start_slot_1": 0.9998,
+            "idle_wait": 0.0
+          },
+          "model": "gemini-decision-1",
+          "tier": "cloud",
+          "wallLatencyMs": 679.427,
+          "serverLatencyMs": 678.205,
+          "prefixCached": false
+        },
+        {
+          "goal": "Reveal the colony construction blueprints on the bottom HUD dock.",
+          "options": [
+            "open_terrain_level_tool",
+            "open_materials_panel",
+            "open_build_shelf",
+            "idle_wait"
+          ],
+          "choice": "open_build_shelf",
+          "isDistractor": false,
+          "confidence": 0.9992,
+          "probabilities": {
+            "open_terrain_level_tool": 0.0004,
+            "open_materials_panel": 0.0003,
+            "open_build_shelf": 0.9992,
+            "idle_wait": 0.0002
+          },
+          "model": "gemini-decision-1",
+          "tier": "cloud",
+          "wallLatencyMs": 373.78,
+          "serverLatencyMs": 372.788,
+          "prefixCached": false
+        },
+        {
+          "goal": "Pick the sunlight-powered electricity generator blueprint so the base can produce power.",
+          "options": [
+            "select_wrong_blueprint_charger",
+            "open_work_queue_panel",
+            "select_solar_blueprint",
+            "idle_wait"
+          ],
+          "choice": "select_solar_blueprint",
+          "isDistractor": false,
+          "confidence": 1.0,
+          "probabilities": {
+            "select_wrong_blueprint_charger": 0.0,
+            "open_work_queue_panel": 0.0,
+            "select_solar_blueprint": 1.0,
+            "idle_wait": 0.0
+          },
+          "model": "gemini-decision-1",
+          "tier": "cloud",
+          "wallLatencyMs": 280.284,
+          "serverLatencyMs": 279.324,
+          "prefixCached": false
+        },
+        {
+          "goal": "Turn the active Solar Array placement ghost perpendicular (90°) prior to committing construction.",
+          "options": [
+            "premature_submit_before_rotation",
+            "select_wrong_blueprint_charger",
+            "rotate_to_90_deg",
+            "idle_wait"
+          ],
+          "choice": "rotate_to_90_deg",
+          "isDistractor": false,
+          "confidence": 1.0,
+          "probabilities": {
+            "premature_submit_before_rotation": 0.0,
+            "select_wrong_blueprint_charger": 0.0,
+            "rotate_to_90_deg": 1.0,
+            "idle_wait": 0.0
+          },
+          "model": "gemini-decision-1",
+          "tier": "cloud",
+          "wallLatencyMs": 405.389,
+          "serverLatencyMs": 404.412,
+          "prefixCached": false
+        },
+        {
+          "goal": "Find a valid Mars patch for the rotated Solar Array and commit construction.",
+          "options": [
+            "open_settings_modal",
+            "select_wrong_blueprint_charger",
+            "scan_and_submit_solar",
+            "idle_wait"
+          ],
+          "choice": "scan_and_submit_solar",
+          "isDistractor": false,
+          "confidence": 0.9999,
+          "probabilities": {
+            "open_settings_modal": 0.0,
+            "select_wrong_blueprint_charger": 0.0,
+            "scan_and_submit_solar": 0.9999,
+            "idle_wait": 0.0
+          },
+          "model": "gemini-decision-1",
+          "tier": "cloud",
+          "wallLatencyMs": 340.098,
+          "serverLatencyMs": 339.05,
+          "prefixCached": false
+        }
+      ]
+    },
+    {
+      "tierKey": "balanced",
+      "tier": "balanced",
+      "host": "local",
+      "model": "perplexity-ai/pplx-decider-flash-v1.3",
+      "label": "Local MLX 4-bit (pplx-decider-flash-v1.3)",
+      "status": "completed",
+      "success": true,
+      "stepsCompleted": 6,
+      "totalSteps": 6,
+      "elapsedSec": 20.171,
+      "warmupSec": 2.82,
+      "decisionCalls": 6,
+      "distractorPicks": 0,
+      "decisionLatencyP50Ms": 2613.526,
+      "decisionLatencyP95Ms": 2841.146,
+      "modelLatencyP50Ms": 2611.725,
+      "modelLatencyP95Ms": 2839.44,
+      "avgFps": 38.09,
+      "maxHitchMs": 10651.07,
+      "bridgeOverheadMs": 6.0785,
+      "bridgeGcBytes": 0,
+      "telemetrySamples": 24,
+      "localRamMb": 2559.3,
+      "localModelRamMb": 2559.3,
+      "visualVerification": {
+        "rotated": true,
+        "yawBefore": 0,
+        "yawAfter": 1,
+        "previewSeen": true,
+        "submitted": true,
+        "framesCaptured": 6
+      },
+      "error": "",
+      "decisionTrace": [
+        {
+          "goal": "Advance from the landing menu to begin creating a fresh campaign.",
+          "options": [
+            "open_settings_modal",
+            "open_new_game",
+            "browse_saved_slots",
+            "idle_wait"
+          ],
+          "choice": "open_new_game",
+          "isDistractor": false,
+          "confidence": 0.9988,
+          "probabilities": {
+            "open_settings_modal": 0.0002,
+            "open_new_game": 0.9988,
+            "browse_saved_slots": 0.0004,
+            "idle_wait": 0.0005
+          },
+          "model": "perplexity-ai/pplx-decider-flash-v1.3",
+          "tier": "balanced",
+          "wallLatencyMs": 2319.119,
+          "serverLatencyMs": 2316.544,
+          "prefixCached": false
+        },
+        {
+          "goal": "Launch into the playable Mars surface using the first save slot.",
+          "options": [
+            "select_slot_2_only",
+            "open_settings_modal",
+            "start_slot_1",
+            "idle_wait"
+          ],
+          "choice": "start_slot_1",
+          "isDistractor": false,
+          "confidence": 0.9995,
+          "probabilities": {
+            "select_slot_2_only": 0.0002,
+            "open_settings_modal": 0.0001,
+            "start_slot_1": 0.9995,
+            "idle_wait": 0.0002
+          },
+          "model": "perplexity-ai/pplx-decider-flash-v1.3",
+          "tier": "balanced",
+          "wallLatencyMs": 2197.218,
+          "serverLatencyMs": 2195.381,
+          "prefixCached": false
+        },
+        {
+          "goal": "Reveal the colony construction blueprints on the bottom HUD dock.",
+          "options": [
+            "open_terrain_level_tool",
+            "open_materials_panel",
+            "open_build_shelf",
+            "idle_wait"
+          ],
+          "choice": "open_build_shelf",
+          "isDistractor": false,
+          "confidence": 0.9945,
+          "probabilities": {
+            "open_terrain_level_tool": 0.0008,
+            "open_materials_panel": 0.0022,
+            "open_build_shelf": 0.9945,
+            "idle_wait": 0.0025
+          },
+          "model": "perplexity-ai/pplx-decider-flash-v1.3",
+          "tier": "balanced",
+          "wallLatencyMs": 2509.798,
+          "serverLatencyMs": 2508.123,
+          "prefixCached": false
+        },
+        {
+          "goal": "Pick the sunlight-powered electricity generator blueprint so the base can produce power.",
+          "options": [
+            "select_wrong_blueprint_charger",
+            "open_work_queue_panel",
+            "select_solar_blueprint",
+            "idle_wait"
+          ],
+          "choice": "select_solar_blueprint",
+          "isDistractor": false,
+          "confidence": 0.9996,
+          "probabilities": {
+            "select_wrong_blueprint_charger": 0.0002,
+            "open_work_queue_panel": 0.0001,
+            "select_solar_blueprint": 0.9996,
+            "idle_wait": 0.0001
+          },
+          "model": "perplexity-ai/pplx-decider-flash-v1.3",
+          "tier": "balanced",
+          "wallLatencyMs": 2732.237,
+          "serverLatencyMs": 2730.338,
+          "prefixCached": false
+        },
+        {
+          "goal": "Turn the active Solar Array placement ghost perpendicular (90°) prior to committing construction.",
+          "options": [
+            "premature_submit_before_rotation",
+            "select_wrong_blueprint_charger",
+            "rotate_to_90_deg",
+            "idle_wait"
+          ],
+          "choice": "rotate_to_90_deg",
+          "isDistractor": false,
+          "confidence": 0.9995,
+          "probabilities": {
+            "premature_submit_before_rotation": 0.0001,
+            "select_wrong_blueprint_charger": 0.0002,
+            "rotate_to_90_deg": 0.9995,
+            "idle_wait": 0.0002
+          },
+          "model": "perplexity-ai/pplx-decider-flash-v1.3",
+          "tier": "balanced",
+          "wallLatencyMs": 2877.449,
+          "serverLatencyMs": 2875.807,
+          "prefixCached": false
+        },
+        {
+          "goal": "Find a valid Mars patch for the rotated Solar Array and commit construction.",
+          "options": [
+            "open_settings_modal",
+            "select_wrong_blueprint_charger",
+            "scan_and_submit_solar",
+            "idle_wait"
+          ],
+          "choice": "scan_and_submit_solar",
+          "isDistractor": false,
+          "confidence": 0.9984,
+          "probabilities": {
+            "open_settings_modal": 0.0002,
+            "select_wrong_blueprint_charger": 0.0003,
+            "scan_and_submit_solar": 0.9984,
+            "idle_wait": 0.001
+          },
+          "model": "perplexity-ai/pplx-decider-flash-v1.3",
+          "tier": "balanced",
+          "wallLatencyMs": 2717.254,
+          "serverLatencyMs": 2715.327,
+          "prefixCached": false
+        }
+      ]
+    },
+    {
+      "tierKey": "colab",
+      "tier": "best",
+      "host": "colab",
+      "model": "",
+      "label": "Colab GPU Tunnel (fastino/GLiDE-9B)",
+      "status": "error",
+      "success": false,
+      "stepsCompleted": 0,
+      "totalSteps": 6,
+      "elapsedSec": 152.345,
+      "warmupSec": 0.0,
+      "decisionCalls": 0,
+      "distractorPicks": 0,
+      "decisionLatencyP50Ms": 0.0,
+      "decisionLatencyP95Ms": 0.0,
+      "modelLatencyP50Ms": 0.0,
+      "modelLatencyP95Ms": 0.0,
+      "avgFps": 0.0,
+      "maxHitchMs": 0.0,
+      "bridgeOverheadMs": 0.0,
+      "bridgeGcBytes": 0,
+      "telemetrySamples": 0,
+      "localRamMb": 0.0,
+      "localModelRamMb": 0.0,
+      "error": "RuntimeError: HTTP 500 on POST http://127.0.0.1:18910/v1/decide: {\"ok\": false, \"error\": \"Colab GPU allocation failed for all requested GPUs ('L4', 'T4'): --gpu L4: rc=-1 timed out after 25s waiting for --gpu L4 (attempt 1) | --gpu L4: rc=-1 timed out after 25s waiting for --gpu L4 (attempt 2) | --gpu L4: rc=-1 timed out after 25s waiting for --gpu L4 (attempt 3) | --gpu T4: rc=-1 timed out after 25s waiting for --gpu T4 (attempt 1) | --gpu T4: rc=-1 timed out after 25s waiting for --gpu T4 (attempt 2) | --gpu T4: rc=-1 timed out after 25s waiting for --gpu T4 (attempt 3)\"}",
+      "decisionTrace": []
+    },
+    {
+      "tierKey": "utility",
+      "tier": "utility",
+      "host": "inproc",
+      "model": "localpilot/utility-v1",
+      "label": "Tier-0 Keyword Heuristic (localpilot/utility-v1)",
+      "status": "completed",
+      "success": true,
+      "stepsCompleted": 6,
+      "totalSteps": 6,
+      "elapsedSec": 9.337,
+      "warmupSec": 0.0,
+      "decisionCalls": 17,
+      "distractorPicks": 14,
+      "decisionLatencyP50Ms": 0.874,
+      "decisionLatencyP95Ms": 1.462,
+      "modelLatencyP50Ms": 0.097,
+      "modelLatencyP95Ms": 0.161,
+      "avgFps": 27.73,
+      "maxHitchMs": 11377.27,
+      "bridgeOverheadMs": 7.1423,
+      "bridgeGcBytes": 0,
+      "telemetrySamples": 13,
+      "localRamMb": 26.53,
+      "localModelRamMb": 0.0,
+      "visualVerification": {
+        "rotated": true,
+        "yawBefore": 0,
+        "yawAfter": 1,
+        "previewSeen": true,
+        "submitted": true,
+        "framesCaptured": 6
+      },
+      "error": "",
+      "decisionTrace": [
+        {
+          "goal": "Advance from the landing menu to begin creating a fresh campaign.",
+          "options": [
+            "open_settings_modal",
+            "open_new_game",
+            "browse_saved_slots",
+            "idle_wait"
+          ],
+          "choice": "open_settings_modal",
+          "isDistractor": true,
+          "confidence": 0.3516,
+          "probabilities": {
+            "open_settings_modal": 0.3516,
+            "open_new_game": 0.2132,
+            "browse_saved_slots": 0.3181,
+            "idle_wait": 0.117
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 1.461,
+          "serverLatencyMs": 0.187,
+          "prefixCached": false
+        },
+        {
+          "goal": "Advance from the landing menu to begin creating a fresh campaign.",
+          "options": [
+            "open_new_game",
+            "browse_saved_slots",
+            "idle_wait"
+          ],
+          "choice": "browse_saved_slots",
+          "isDistractor": true,
+          "confidence": 0.4906,
+          "probabilities": {
+            "open_new_game": 0.3289,
+            "browse_saved_slots": 0.4906,
+            "idle_wait": 0.1805
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.874,
+          "serverLatencyMs": 0.097,
+          "prefixCached": false
+        },
+        {
+          "goal": "Advance from the landing menu to begin creating a fresh campaign.",
+          "options": [
+            "open_new_game",
+            "idle_wait"
+          ],
+          "choice": "open_new_game",
+          "isDistractor": false,
+          "confidence": 0.6457,
+          "probabilities": {
+            "open_new_game": 0.6457,
+            "idle_wait": 0.3543
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.745,
+          "serverLatencyMs": 0.079,
+          "prefixCached": false
+        },
+        {
+          "goal": "Launch into the playable Mars surface using the first save slot.",
+          "options": [
+            "select_slot_2_only",
+            "open_settings_modal",
+            "start_slot_1",
+            "idle_wait"
+          ],
+          "choice": "select_slot_2_only",
+          "isDistractor": true,
+          "confidence": 0.4226,
+          "probabilities": {
+            "select_slot_2_only": 0.4226,
+            "open_settings_modal": 0.1899,
+            "start_slot_1": 0.2833,
+            "idle_wait": 0.1042
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.982,
+          "serverLatencyMs": 0.091,
+          "prefixCached": false
+        },
+        {
+          "goal": "Launch into the playable Mars surface using the first save slot.",
+          "options": [
+            "open_settings_modal",
+            "start_slot_1",
+            "idle_wait"
+          ],
+          "choice": "start_slot_1",
+          "isDistractor": false,
+          "confidence": 0.4906,
+          "probabilities": {
+            "open_settings_modal": 0.3289,
+            "start_slot_1": 0.4906,
+            "idle_wait": 0.1805
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.787,
+          "serverLatencyMs": 0.083,
+          "prefixCached": false
+        },
+        {
+          "goal": "Reveal the colony construction blueprints on the bottom HUD dock.",
+          "options": [
+            "open_terrain_level_tool",
+            "open_materials_panel",
+            "open_build_shelf",
+            "idle_wait"
+          ],
+          "choice": "open_terrain_level_tool",
+          "isDistractor": true,
+          "confidence": 0.4669,
+          "probabilities": {
+            "open_terrain_level_tool": 0.4669,
+            "open_materials_panel": 0.313,
+            "open_build_shelf": 0.121,
+            "idle_wait": 0.0991
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.856,
+          "serverLatencyMs": 0.102,
+          "prefixCached": false
+        },
+        {
+          "goal": "Reveal the colony construction blueprints on the bottom HUD dock.",
+          "options": [
+            "open_materials_panel",
+            "open_build_shelf",
+            "idle_wait"
+          ],
+          "choice": "open_materials_panel",
+          "isDistractor": true,
+          "confidence": 0.6122,
+          "probabilities": {
+            "open_materials_panel": 0.6122,
+            "open_build_shelf": 0.2368,
+            "idle_wait": 0.151
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.827,
+          "serverLatencyMs": 0.085,
+          "prefixCached": false
+        },
+        {
+          "goal": "Reveal the colony construction blueprints on the bottom HUD dock.",
+          "options": [
+            "open_build_shelf",
+            "idle_wait"
+          ],
+          "choice": "open_build_shelf",
+          "isDistractor": false,
+          "confidence": 0.5498,
+          "probabilities": {
+            "open_build_shelf": 0.5498,
+            "idle_wait": 0.4502
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.792,
+          "serverLatencyMs": 0.095,
+          "prefixCached": false
+        },
+        {
+          "goal": "Pick the sunlight-powered electricity generator blueprint so the base can produce power.",
+          "options": [
+            "select_wrong_blueprint_charger",
+            "open_work_queue_panel",
+            "select_solar_blueprint",
+            "idle_wait"
+          ],
+          "choice": "select_wrong_blueprint_charger",
+          "isDistractor": true,
+          "confidence": 0.4953,
+          "probabilities": {
+            "select_wrong_blueprint_charger": 0.4953,
+            "open_work_queue_panel": 0.1733,
+            "select_solar_blueprint": 0.1492,
+            "idle_wait": 0.1822
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.959,
+          "serverLatencyMs": 0.099,
+          "prefixCached": false
+        },
+        {
+          "goal": "Pick the sunlight-powered electricity generator blueprint so the base can produce power.",
+          "options": [
+            "open_work_queue_panel",
+            "select_solar_blueprint",
+            "idle_wait"
+          ],
+          "choice": "idle_wait",
+          "isDistractor": true,
+          "confidence": 0.361,
+          "probabilities": {
+            "open_work_queue_panel": 0.3434,
+            "select_solar_blueprint": 0.2956,
+            "idle_wait": 0.361
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.854,
+          "serverLatencyMs": 0.102,
+          "prefixCached": false
+        },
+        {
+          "goal": "Pick the sunlight-powered electricity generator blueprint so the base can produce power.",
+          "options": [
+            "open_work_queue_panel",
+            "select_solar_blueprint"
+          ],
+          "choice": "open_work_queue_panel",
+          "isDistractor": true,
+          "confidence": 0.5374,
+          "probabilities": {
+            "open_work_queue_panel": 0.5374,
+            "select_solar_blueprint": 0.4626
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 1.073,
+          "serverLatencyMs": 0.102,
+          "prefixCached": false
+        },
+        {
+          "goal": "Pick the sunlight-powered electricity generator blueprint so the base can produce power.",
+          "options": [
+            "select_wrong_blueprint_charger",
+            "select_solar_blueprint"
+          ],
+          "choice": "select_wrong_blueprint_charger",
+          "isDistractor": true,
+          "confidence": 0.81,
+          "probabilities": {
+            "select_wrong_blueprint_charger": 0.81,
+            "select_solar_blueprint": 0.19
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.949,
+          "serverLatencyMs": 0.096,
+          "prefixCached": false
+        },
+        {
+          "goal": "Pick the sunlight-powered electricity generator blueprint so the base can produce power.",
+          "options": [
+            "select_solar_blueprint",
+            "idle_wait"
+          ],
+          "choice": "idle_wait",
+          "isDistractor": true,
+          "confidence": 0.5498,
+          "probabilities": {
+            "select_solar_blueprint": 0.4502,
+            "idle_wait": 0.5498
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.814,
+          "serverLatencyMs": 0.086,
+          "prefixCached": false
+        },
+        {
+          "goal": "Turn the active Solar Array placement ghost perpendicular (90°) prior to committing construction.",
+          "options": [
+            "premature_submit_before_rotation",
+            "rotate_to_90_deg"
+          ],
+          "choice": "premature_submit_before_rotation",
+          "isDistractor": true,
+          "confidence": 0.8176,
+          "probabilities": {
+            "premature_submit_before_rotation": 0.8176,
+            "rotate_to_90_deg": 0.1824
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.885,
+          "serverLatencyMs": 0.112,
+          "prefixCached": false
+        },
+        {
+          "goal": "Find a valid Mars patch for the rotated Solar Array and commit construction.",
+          "options": [
+            "open_settings_modal",
+            "select_wrong_blueprint_charger",
+            "scan_and_submit_solar",
+            "idle_wait"
+          ],
+          "choice": "select_wrong_blueprint_charger",
+          "isDistractor": true,
+          "confidence": 0.5122,
+          "probabilities": {
+            "open_settings_modal": 0.2301,
+            "select_wrong_blueprint_charger": 0.5122,
+            "scan_and_submit_solar": 0.0693,
+            "idle_wait": 0.1884
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.831,
+          "serverLatencyMs": 0.1,
+          "prefixCached": false
+        },
+        {
+          "goal": "Find a valid Mars patch for the rotated Solar Array and commit construction.",
+          "options": [
+            "open_settings_modal",
+            "scan_and_submit_solar",
+            "idle_wait"
+          ],
+          "choice": "open_settings_modal",
+          "isDistractor": true,
+          "confidence": 0.4717,
+          "probabilities": {
+            "open_settings_modal": 0.4717,
+            "scan_and_submit_solar": 0.1421,
+            "idle_wait": 0.3862
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 0.912,
+          "serverLatencyMs": 0.095,
+          "prefixCached": false
+        },
+        {
+          "goal": "Find a valid Mars patch for the rotated Solar Array and commit construction.",
+          "options": [
+            "scan_and_submit_solar",
+            "idle_wait"
+          ],
+          "choice": "idle_wait",
+          "isDistractor": true,
+          "confidence": 0.7311,
+          "probabilities": {
+            "scan_and_submit_solar": 0.2689,
+            "idle_wait": 0.7311
+          },
+          "model": "localpilot/utility-v1",
+          "tier": "utility",
+          "wallLatencyMs": 1.465,
+          "serverLatencyMs": 0.155,
+          "prefixCached": false
+        }
+      ]
+    }
+  ]
+}

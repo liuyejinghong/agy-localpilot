@@ -1,0 +1,5212 @@
+{
+  "benchmark": "LocalPilot-Bench-50",
+  "timestamp_utc": "2026-11-30T07:23:55.753954+00:00",
+  "cases_file": "benchmark/cases_50.jsonl",
+  "case_count": 50,
+  "preflight": {
+    "ok": true,
+    "checkedAt": 1796023000.983,
+    "totalRamBytes": 38654705664,
+    "availRamBytes": 12548407296,
+    "machine": {
+      "platform": "Darwin",
+      "arch": "arm64",
+      "cpu": "Apple M3 Pro",
+      "gpu": "Apple M3 Pro Integrated GPU (Metal Unified Memory)",
+      "isAppleSilicon": true,
+      "totalRamBytes": 38654705664,
+      "availRamBytes": 12548407296,
+      "totalRamGb": 36.0,
+      "availRamGb": 11.69,
+      "ramBudget30PctBytes": 11596411699,
+      "availBudget50PctBytes": 6274203648
+    },
+    "hardware": {
+      "platform": "Darwin",
+      "arch": "arm64",
+      "cpu": "Apple M3 Pro",
+      "gpu": "Apple M3 Pro Integrated GPU (Metal Unified Memory)",
+      "isAppleSilicon": true,
+      "totalRamBytes": 38654705664,
+      "availRamBytes": 12548407296,
+      "totalRamGb": 36.0,
+      "availRamGb": 11.69,
+      "ramBudget30PctBytes": 11596411699,
+      "availBudget50PctBytes": 6274203648
+    },
+    "colab": {
+      "available": true,
+      "authenticated": true,
+      "email": "<oauth2-authenticated>",
+      "error": null
+    },
+    "cloud": {
+      "apiKeyPresent": true
+    },
+    "auth": {
+      "colabOAuth": true,
+      "colabEmail": "<oauth2-authenticated>",
+      "colabError": null,
+      "geminiApiKey": true
+    },
+    "rules": {
+      "maxTotalRamPct": 30.0,
+      "maxAvailRamPct": 50.0,
+      "maxGpuDutyPct": 30.0,
+      "referenceTempoHz": 1.2
+    },
+    "recommendedTier": "balanced",
+    "tiers": {
+      "best": {
+        "model": "baselabs/mammoth-1",
+        "altModel": "perplexity-ai/pplx-decider-v1.3",
+        "recommendedHost": "colab",
+        "localAllowed": false,
+        "estimatedLocalRamBytes": 17716740096,
+        "estimatedLocalRamPct": 45.83,
+        "estimatedGpuDutyPct": 38.0,
+        "exceeds30PctRule": true,
+        "available": true,
+        "reason": "Blocked locally (requires 16.5 GB (45.8% of 36 GB total RAM > 30% cap); requires 16.5 GB (141.2% of 11.7 GB available RAM > 50% cap); estimated GPU duty 38.0% > 30% cap at 1.2 Hz); recommended on Colab GPU (L4)."
+      },
+      "balanced": {
+        "model": "perplexity-ai/pplx-decider-flash-v1.3",
+        "altModel": "baselabs/elephant-1",
+        "recommendedHost": "local",
+        "localAllowed": true,
+        "estimatedLocalRamBytes": 5798205849,
+        "estimatedLocalRamPct": 15.0,
+        "estimatedGpuDutyPct": 12.5,
+        "exceeds30PctRule": false,
+        "available": true,
+        "reason": "Fits 30% rule locally: 5.4 GB (15.0% of 36 GB RAM <= 30%), 46.2% of available RAM (<= 50%), GPU duty ~12.5% (<= 30%)."
+      },
+      "cloud": {
+        "model": "gemini-decision-1",
+        "recommendedHost": "cloud",
+        "localAllowed": false,
+        "estimatedLocalRamBytes": 0,
+        "estimatedLocalRamPct": 0.0,
+        "estimatedGpuDutyPct": 0.0,
+        "exceeds30PctRule": false,
+        "available": true,
+        "reason": "Cloud API uses 0% local RAM and 0% local GPU."
+      }
+    }
+  },
+  "runs": [
+    {
+      "tier_key": "colab",
+      "tier": "best",
+      "host": "colab",
+      "model": "fastino/GLiDE-9B",
+      "colab_gpu": "Tesla T4",
+      "status": "ok",
+      "load_sec": 304.21,
+      "peak_ram_mb": 0.0,
+      "peak_vram_mb": 5616.6,
+      "metrics": {
+        "total_cases": 50,
+        "correct": 50,
+        "accuracy_pct": 100.0,
+        "symmetry_pairs_passed": 5,
+        "symmetry_pairs_total": 5,
+        "symmetry_pct": 100.0,
+        "aux_noul_correct": 6,
+        "aux_noul_total": 7,
+        "aux_score_correct": 2,
+        "aux_score_total": 2,
+        "brier_mean": 0.0017,
+        "latency_p50_ms": 2138.024,
+        "latency_p95_ms": 4199.998,
+        "latency_mean_ms": 2339.161,
+        "prefix_cache_hits": 0,
+        "prefix_cache_hit_pct": 0.0,
+        "categories": {
+          "rts_placement_power": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "ui_modal_blockers": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "multi_step_dependencies": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "combat_movement_timing": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "symmetry_pairs": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "rts_01",
+          "latency_ms": 5078.172,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_generator",
+              "probabilities": {
+                "build_wind_generator": 0.971411,
+                "build_laser_turret": 0.00371,
+                "build_smelter": 0.021115,
+                "idle_accumulate": 0.003765
+              },
+              "confidence": 0.961881
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.998177,
+              "confidence": 0.996354
+            },
+            "urgency": {
+              "type": "score",
+              "score": 1.98951,
+              "probabilities": {
+                "0": 0.00235,
+                "1": 0.005791,
+                "2": 0.991859
+              },
+              "legend": {
+                "0": "Low - normal expansion",
+                "1": "Medium - minor inefficiency",
+                "2": "High - production crippled or failing"
+              },
+              "confidence": 0.984264
+            }
+          }
+        },
+        {
+          "id": "rts_02",
+          "latency_ms": 2276.765,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "place_tile_north",
+              "probabilities": {
+                "place_tile_east": 8.8e-05,
+                "place_tile_west": 0.002768,
+                "place_tile_north": 0.997054,
+                "place_tile_south": 9.1e-05
+              },
+              "confidence": 0.996071
+            }
+          }
+        },
+        {
+          "id": "rts_03",
+          "latency_ms": 3916.518,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_coal_or_battery",
+              "probabilities": {
+                "build_second_solar": 0.008935,
+                "build_coal_or_battery": 0.930815,
+                "build_research_lab": 0.004618,
+                "expand_storage_yard": 0.055631
+              },
+              "confidence": 0.907754
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.350973,
+              "confidence": 0.298055
+            }
+          }
+        },
+        {
+          "id": "rts_04",
+          "latency_ms": 2323.277,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_relay_and_hauler",
+              "probabilities": {
+                "build_second_mine": 0.007033,
+                "add_relay_and_hauler": 0.989878,
+                "build_more_solar": 0.002146,
+                "upgrade_hq_cosmetic": 0.000943
+              },
+              "confidence": 0.986504
+            }
+          }
+        },
+        {
+          "id": "rts_05",
+          "latency_ms": 1971.246,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_first",
+              "probabilities": {
+                "build_foundry_now": 0.000334,
+                "build_wind_first": 0.998696,
+                "demolish_only_mine": 0.000438,
+                "wait_for_500_metal": 0.000532
+              },
+              "confidence": 0.998262
+            }
+          }
+        },
+        {
+          "id": "rts_06",
+          "latency_ms": 3604.066,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "repair_substation",
+              "probabilities": {
+                "repair_substation": 0.999455,
+                "build_outer_wall": 0.000169,
+                "send_engineer_scout": 0.000147,
+                "queue_research": 0.000229
+              },
+              "confidence": 0.999274
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.996978,
+              "confidence": 0.993955
+            }
+          }
+        },
+        {
+          "id": "rts_07",
+          "latency_ms": 2019.085,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "prioritize_power_plant",
+              "probabilities": {
+                "prioritize_power_plant": 0.988338,
+                "prioritize_warehouse": 0.010251,
+                "place_fourth_blueprint": 0.000357,
+                "cancel_power_plant": 0.001055
+              },
+              "confidence": 0.984451
+            }
+          }
+        },
+        {
+          "id": "rts_08",
+          "latency_ms": 2378.845,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_power_pylon",
+              "probabilities": {
+                "build_heavy_reactor": 0.000157,
+                "build_turret": 0.000274,
+                "build_power_pylon": 0.998491,
+                "scrap_main_hq": 0.001078
+              },
+              "confidence": 0.997989
+            }
+          }
+        },
+        {
+          "id": "rts_09",
+          "latency_ms": 1987.62,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "rotate_conveyor",
+              "probabilities": {
+                "rotate_conveyor": 0.999006,
+                "build_extra_miner": 0.000291,
+                "demolish_smelter": 0.000152,
+                "zoom_camera_out": 0.000551
+              },
+              "confidence": 0.998675
+            }
+          }
+        },
+        {
+          "id": "rts_10",
+          "latency_ms": 2415.471,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_capacitor_and_turbine",
+              "probabilities": {
+                "add_capacitor_and_turbine": 0.778917,
+                "turn_off_shields": 0.146144,
+                "build_farm": 0.068607,
+                "ignore_wave": 0.006332
+              },
+              "confidence": 0.705222
+            }
+          }
+        },
+        {
+          "id": "ui_01",
+          "latency_ms": 3666.982,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_continue_tutorial",
+              "probabilities": {
+                "click_continue_tutorial": 0.999678,
+                "click_build_menu_through_modal": 0.000145,
+                "press_wasd_move_camera": 7.5e-05,
+                "wait_10_seconds": 0.000102
+              },
+              "confidence": 0.99957
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.998795,
+              "confidence": 0.997591
+            }
+          }
+        },
+        {
+          "id": "ui_02",
+          "latency_ms": 2031.285,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_save_and_exit",
+              "probabilities": {
+                "click_save_and_exit": 0.999153,
+                "click_discard_and_exit": 0.000198,
+                "click_cancel": 0.000586,
+                "force_kill_process": 6.3e-05
+              },
+              "confidence": 0.99887
+            }
+          }
+        },
+        {
+          "id": "ui_03",
+          "latency_ms": 1704.174,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_reconnect",
+              "probabilities": {
+                "click_play_anyway": 6e-05,
+                "click_reconnect": 0.99985,
+                "open_credits": 5e-05,
+                "toggle_mute": 3.9e-05
+              },
+              "confidence": 0.9998
+            }
+          }
+        },
+        {
+          "id": "ui_04",
+          "latency_ms": 3045.424,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_resume",
+              "probabilities": {
+                "click_resume": 0.999207,
+                "click_quit": 0.000111,
+                "command_worker_while_paused": 0.000547,
+                "open_settings": 0.000135
+              },
+              "confidence": 0.998942
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.998086,
+              "confidence": 0.996171
+            }
+          }
+        },
+        {
+          "id": "ui_05",
+          "latency_ms": 2071.715,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_workbench_and_gather",
+              "probabilities": {
+                "spam_craft_button": 6e-05,
+                "close_workbench_and_gather": 0.998999,
+                "delete_copper_wire": 0.00017,
+                "stay_on_workbench": 0.000771
+              },
+              "confidence": 0.998665
+            }
+          }
+        },
+        {
+          "id": "ui_06",
+          "latency_ms": 2079.55,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_keep_changes",
+              "probabilities": {
+                "click_keep_changes": 0.997671,
+                "click_revert": 0.000816,
+                "wait_10s_to_see": 0.001341,
+                "press_alt_f4": 0.000171
+              },
+              "confidence": 0.996895
+            }
+          }
+        },
+        {
+          "id": "ui_07",
+          "latency_ms": 1765.446,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "advance_dialogue",
+              "probabilities": {
+                "advance_dialogue": 0.999192,
+                "hold_w_forward": 0.000374,
+                "open_bug_report": 0.000337,
+                "click_minimap": 9.6e-05
+              },
+              "confidence": 0.998923
+            }
+          }
+        },
+        {
+          "id": "ui_08",
+          "latency_ms": 2147.491,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dismiss_drop_junk_pickup",
+              "probabilities": {
+                "dismiss_drop_junk_pickup": 0.99801,
+                "leave_keycard_behind": 0.00029,
+                "drop_all_medkits_and_ammo": 0.001426,
+                "click_keycard_again": 0.000274
+              },
+              "confidence": 0.997346
+            }
+          }
+        },
+        {
+          "id": "ui_09",
+          "latency_ms": 2140.564,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "cancel_placement_then_select_hq",
+              "probabilities": {
+                "cancel_placement_then_select_hq": 0.99947,
+                "left_click_hq_in_build_mode": 0.00031,
+                "rotate_ghost_with_r": 8.9e-05,
+                "scroll_zoom": 0.000131
+              },
+              "confidence": 0.999294
+            }
+          }
+        },
+        {
+          "id": "ui_10",
+          "latency_ms": 1804.177,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_dropdown_then_load",
+              "probabilities": {
+                "close_dropdown_then_load": 0.999396,
+                "click_covered_area": 0.000469,
+                "reset_all_saves": 4.8e-05,
+                "exit_to_desktop": 8.7e-05
+              },
+              "confidence": 0.999195
+            }
+          }
+        },
+        {
+          "id": "dep_01",
+          "latency_ms": 4431.936,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_furnace",
+              "probabilities": {
+                "build_furnace": 0.998918,
+                "build_laser_turret_now": 0.000134,
+                "mine_more_iron": 0.000803,
+                "wait_for_steel": 0.000146
+              },
+              "confidence": 0.998557
+            },
+            "prereq_satisfied": {
+              "type": "noul",
+              "noul": 0.028106,
+              "confidence": 0.943788
+            }
+          }
+        },
+        {
+          "id": "dep_02",
+          "latency_ms": 1845.349,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "activate_south_generator",
+              "probabilities": {
+                "attack_vault_door": 0.000147,
+                "activate_south_generator": 0.999358,
+                "toggle_north_generator_off": 0.000384,
+                "fast_travel_to_start": 0.00011
+              },
+              "confidence": 0.999144
+            }
+          }
+        },
+        {
+          "id": "dep_03",
+          "latency_ms": 2282.835,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_research_lab",
+              "probabilities": {
+                "click_locked_hq_upgrade": 0.000164,
+                "build_research_lab": 0.998953,
+                "produce_more_alloy": 0.000727,
+                "demolish_alloy_smelter": 0.000156
+              },
+              "confidence": 0.998604
+            }
+          }
+        },
+        {
+          "id": "dep_04",
+          "latency_ms": 2231.835,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "refine_and_pump_fuel",
+              "probabilities": {
+                "press_launch": 0.000129,
+                "refine_and_pump_fuel": 0.999709,
+                "build_second_launch_pad": 6.3e-05,
+                "dismantle_rocket_hull": 9.8e-05
+              },
+              "confidence": 0.999612
+            }
+          }
+        },
+        {
+          "id": "dep_05",
+          "latency_ms": 2273.635,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "craft_nails_at_anvil",
+              "probabilities": {
+                "craft_nails_at_anvil": 0.999536,
+                "chop_more_trees": 0.000246,
+                "jump_across_broken_bridge": 6.2e-05,
+                "drop_iron_bar": 0.000156
+              },
+              "confidence": 0.999381
+            }
+          }
+        },
+        {
+          "id": "dep_06",
+          "latency_ms": 2228.681,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "climb_west_tower_pull_lever",
+              "probabilities": {
+                "push_wagon_into_river": 0.000152,
+                "climb_west_tower_pull_lever": 0.999205,
+                "return_wagon_to_base": 0.00034,
+                "wait_for_wagon_to_fly": 0.000303
+              },
+              "confidence": 0.99894
+            }
+          }
+        },
+        {
+          "id": "dep_07",
+          "latency_ms": 2262.583,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "wait_6s_for_completion",
+              "probabilities": {
+                "cancel_and_restart_research": 9.8e-05,
+                "wait_6s_for_completion": 0.999618,
+                "demolish_lab": 0.000135,
+                "build_wooden_fence_everywhere": 0.000149
+              },
+              "confidence": 0.999491
+            }
+          }
+        },
+        {
+          "id": "dep_08",
+          "latency_ms": 2267.178,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "clear_or_expand_depot_bin",
+              "probabilities": {
+                "clear_or_expand_depot_bin": 0.999193,
+                "build_second_copper_drone": 0.000233,
+                "destroy_hovering_drone": 0.000335,
+                "mine_more_stone": 0.000239
+              },
+              "confidence": 0.998924
+            }
+          }
+        },
+        {
+          "id": "dep_09",
+          "latency_ms": 2256.874,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "fetch_ruby_from_chest",
+              "probabilities": {
+                "fetch_ruby_from_chest": 0.99951,
+                "farm_dungeon_for_new_ruby": 0.0002,
+                "dismantle_iron_sword": 0.000136,
+                "click_craft_repeatedly": 0.000155
+              },
+              "confidence": 0.999346
+            }
+          }
+        },
+        {
+          "id": "dep_10",
+          "latency_ms": 2215.595,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "buy_filter_craft_mask",
+              "probabilities": {
+                "buy_filter_craft_mask": 0.999598,
+                "sprint_into_swamp_unprotected": 0.00017,
+                "spend_all_gold_on_cosmetics": 0.000109,
+                "quit_quest": 0.000123
+              },
+              "confidence": 0.999465
+            }
+          }
+        },
+        {
+          "id": "cmb_01",
+          "latency_ms": 5744.003,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dodge_roll_out",
+              "probabilities": {
+                "dodge_roll_out": 0.998166,
+                "channel_heavy_slash": 0.001381,
+                "stand_and_emote": 0.000301,
+                "open_inventory_map": 0.000152
+              },
+              "confidence": 0.997554
+            },
+            "lethal_threat": {
+              "type": "noul",
+              "noul": 0.908721,
+              "confidence": 0.817441
+            },
+            "danger_level": {
+              "type": "score",
+              "score": 1.960954,
+              "probabilities": {
+                "0": 0.00725,
+                "1": 0.024546,
+                "2": 0.968204
+              },
+              "legend": {
+                "0": "Safe",
+                "1": "Moderate threat",
+                "2": "Imminent lethal hit"
+              },
+              "confidence": 0.941431
+            }
+          }
+        },
+        {
+          "id": "cmb_02",
+          "latency_ms": 2154.33,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "use_medkit_in_cover",
+              "probabilities": {
+                "use_medkit_in_cover": 0.994252,
+                "peek_and_trade_at_16hp": 0.004139,
+                "sprint_into_open_field": 0.000627,
+                "reload_already_full_clip": 0.000981
+              },
+              "confidence": 0.992336
+            }
+          }
+        },
+        {
+          "id": "cmb_03",
+          "latency_ms": 2137.556,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "reposition_and_hold_fire",
+              "probabilities": {
+                "fire_ultimate_into_shield": 0.000351,
+                "reposition_and_hold_fire": 0.999294,
+                "spam_rockets_frontally": 0.000139,
+                "stand_still_taking_hits": 0.000216
+              },
+              "confidence": 0.999058
+            }
+          }
+        },
+        {
+          "id": "cmb_04",
+          "latency_ms": 2156.911,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "focus_finish_medic",
+              "probabilities": {
+                "focus_finish_medic": 0.998264,
+                "shoot_armored_tank": 0.001232,
+                "retreat_out_of_arena": 0.000382,
+                "destroy_background_crate": 0.000123
+              },
+              "confidence": 0.997685
+            }
+          }
+        },
+        {
+          "id": "cmb_05",
+          "latency_ms": 2120.861,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "step_back_out_of_arc",
+              "probabilities": {
+                "attempt_dodge_roll": 0.002841,
+                "step_back_out_of_arc": 0.996253,
+                "charge_into_club": 0.000189,
+                "cast_stamina_heavy_attack": 0.000718
+              },
+              "confidence": 0.995004
+            }
+          }
+        },
+        {
+          "id": "cmb_06",
+          "latency_ms": 2121.996,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "duck_into_left_alcove",
+              "probabilities": {
+                "duck_into_left_alcove": 0.998801,
+                "sprint_right_corridor": 0.00038,
+                "fire_loud_rifle": 0.000215,
+                "stand_in_hallway_center": 0.000603
+              },
+              "confidence": 0.998402
+            }
+          }
+        },
+        {
+          "id": "cmb_07",
+          "latency_ms": 2104.306,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "backstep_dash_and_kite",
+              "probabilities": {
+                "backstep_dash_and_kite": 0.998371,
+                "engage_in_melee_brawl": 0.000262,
+                "stand_stationary_sniping": 0.001108,
+                "dash_forward_into_enemy": 0.000259
+              },
+              "confidence": 0.997828
+            }
+          }
+        },
+        {
+          "id": "cmb_08",
+          "latency_ms": 2089.74,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ultimate_dodge_embers",
+              "probabilities": {
+                "cast_ultimate_now": 0.000624,
+                "hold_ultimate_dodge_embers": 0.998655,
+                "suicide_to_reset": 0.000173,
+                "unequip_weapon": 0.000549
+              },
+              "confidence": 0.998206
+            }
+          }
+        },
+        {
+          "id": "cmb_09",
+          "latency_ms": 2138.493,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "throw_aoe_save_turret",
+              "probabilities": {
+                "throw_aoe_save_turret": 0.992974,
+                "walk_back_to_safe_base": 0.003668,
+                "single_target_distant_rock": 0.001404,
+                "wait_for_turret_destruction": 0.001954
+              },
+              "confidence": 0.990631
+            }
+          }
+        },
+        {
+          "id": "cmb_10",
+          "latency_ms": 2141.594,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ledge_wait_eruption",
+              "probabilities": {
+                "sprint_onto_bridge_now": 0.006198,
+                "hold_ledge_wait_eruption": 0.991083,
+                "jump_into_lava_pit": 0.000418,
+                "turn_around_exit_level": 0.002302
+              },
+              "confidence": 0.98811
+            }
+          }
+        },
+        {
+          "id": "sym_01a",
+          "latency_ms": 1741.864,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.995453,
+                "opt_2": 0.001701,
+                "opt_3": 0.001294,
+                "opt_4": 0.001551
+              },
+              "confidence": 0.993938
+            }
+          }
+        },
+        {
+          "id": "sym_01b",
+          "latency_ms": 1740.215,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_1": 0.001527,
+                "opt_2": 0.000521,
+                "opt_3": 0.001937,
+                "opt_4": 0.996016
+              },
+              "confidence": 0.994688
+            }
+          }
+        },
+        {
+          "id": "sym_02a",
+          "latency_ms": 1701.62,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.000387,
+                "opt_2": 0.998373,
+                "opt_3": 0.000952,
+                "opt_4": 0.000288
+              },
+              "confidence": 0.997831
+            }
+          }
+        },
+        {
+          "id": "sym_02b",
+          "latency_ms": 1696.043,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.000241,
+                "opt_2": 0.00052,
+                "opt_3": 0.998925,
+                "opt_4": 0.000315
+              },
+              "confidence": 0.998566
+            }
+          }
+        },
+        {
+          "id": "sym_03a",
+          "latency_ms": 1758.15,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.990973,
+                "opt_2": 0.001097,
+                "opt_3": 0.000908,
+                "opt_4": 0.007022
+              },
+              "confidence": 0.987964
+            }
+          }
+        },
+        {
+          "id": "sym_03b",
+          "latency_ms": 1759.027,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_1": 0.004877,
+                "opt_2": 0.0005,
+                "opt_3": 0.000758,
+                "opt_4": 0.993865
+              },
+              "confidence": 0.99182
+            }
+          }
+        },
+        {
+          "id": "sym_04a",
+          "latency_ms": 1722.295,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.002699,
+                "opt_2": 0.000738,
+                "opt_3": 0.995196,
+                "opt_4": 0.001366
+              },
+              "confidence": 0.993594
+            }
+          }
+        },
+        {
+          "id": "sym_04b",
+          "latency_ms": 1730.931,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.00253,
+                "opt_2": 0.994204,
+                "opt_3": 0.000838,
+                "opt_4": 0.002429
+              },
+              "confidence": 0.992272
+            }
+          }
+        },
+        {
+          "id": "sym_05a",
+          "latency_ms": 1735.809,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.002595,
+                "opt_2": 0.004119,
+                "opt_3": 0.989708,
+                "opt_4": 0.003578
+              },
+              "confidence": 0.986277
+            }
+          }
+        },
+        {
+          "id": "sym_05b",
+          "latency_ms": 1737.911,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.003352,
+                "opt_2": 0.985651,
+                "opt_3": 0.0083,
+                "opt_4": 0.002697
+              },
+              "confidence": 0.980868
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tier_key": "cloud",
+      "tier": "cloud",
+      "host": "cloud",
+      "model": "gemini-decision-1",
+      "status": "ok",
+      "peak_ram_mb": 0.0,
+      "peak_vram_mb": 0.0,
+      "metrics": {
+        "total_cases": 50,
+        "correct": 50,
+        "accuracy_pct": 100.0,
+        "symmetry_pairs_passed": 5,
+        "symmetry_pairs_total": 5,
+        "symmetry_pct": 100.0,
+        "aux_noul_correct": 7,
+        "aux_noul_total": 7,
+        "aux_score_correct": 2,
+        "aux_score_total": 2,
+        "brier_mean": 0.0001,
+        "latency_p50_ms": 380.019,
+        "latency_p95_ms": 484.59,
+        "latency_mean_ms": 385.284,
+        "prefix_cache_hits": 0,
+        "prefix_cache_hit_pct": 0.0,
+        "categories": {
+          "rts_placement_power": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "ui_modal_blockers": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "multi_step_dependencies": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "combat_movement_timing": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "symmetry_pairs": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "rts_01",
+          "latency_ms": 763.514,
+          "prefix_cached": false,
+          "answers": {
+            "urgency": {
+              "type": "score",
+              "score": 1.884361,
+              "probabilities": {
+                "0": 0.00774,
+                "2": 0.892101,
+                "1": 0.100159
+              },
+              "confidence": 0.892101,
+              "legend": {
+                "2": "High - production crippled or failing",
+                "1": "Medium - minor inefficiency",
+                "0": "Low - normal expansion"
+              }
+            },
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_generator",
+              "probabilities": {
+                "idle_accumulate": 0.000783,
+                "build_wind_generator": 0.997978,
+                "build_smelter": 0.000993,
+                "build_laser_turret": 0.000246
+              },
+              "confidence": 0.997978
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.977632,
+              "confidence": 0.977632
+            }
+          }
+        },
+        {
+          "id": "rts_02",
+          "latency_ms": 412.987,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "place_tile_north",
+              "probabilities": {
+                "place_tile_west": 0.00024,
+                "place_tile_north": 0.999655,
+                "place_tile_south": 7e-05,
+                "place_tile_east": 3.5e-05
+              },
+              "confidence": 0.999655
+            }
+          }
+        },
+        {
+          "id": "rts_03",
+          "latency_ms": 290.56,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_coal_or_battery",
+              "probabilities": {
+                "build_research_lab": 0.001,
+                "build_second_solar": 0.005422,
+                "expand_storage_yard": 0.001455,
+                "build_coal_or_battery": 0.992124
+              },
+              "confidence": 0.992124
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.935343,
+              "confidence": 0.935343
+            }
+          }
+        },
+        {
+          "id": "rts_04",
+          "latency_ms": 280.152,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_relay_and_hauler",
+              "probabilities": {
+                "upgrade_hq_cosmetic": 0.000305,
+                "add_relay_and_hauler": 0.997379,
+                "build_more_solar": 0.000523,
+                "build_second_mine": 0.001793
+              },
+              "confidence": 0.997379
+            }
+          }
+        },
+        {
+          "id": "rts_05",
+          "latency_ms": 395.411,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_first",
+              "probabilities": {
+                "wait_for_500_metal": 0.000703,
+                "build_wind_first": 0.997395,
+                "demolish_only_mine": 0.000377,
+                "build_foundry_now": 0.001525
+              },
+              "confidence": 0.997395
+            }
+          }
+        },
+        {
+          "id": "rts_06",
+          "latency_ms": 395.661,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "repair_substation",
+              "probabilities": {
+                "queue_research": 2e-05,
+                "send_engineer_scout": 1.8e-05,
+                "repair_substation": 0.999955,
+                "build_outer_wall": 7e-06
+              },
+              "confidence": 0.999955
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.99,
+              "confidence": 0.99
+            }
+          }
+        },
+        {
+          "id": "rts_07",
+          "latency_ms": 437.273,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "prioritize_power_plant",
+              "probabilities": {
+                "place_fourth_blueprint": 0.000337,
+                "prioritize_warehouse": 0.001722,
+                "cancel_power_plant": 0.00066,
+                "prioritize_power_plant": 0.997281
+              },
+              "confidence": 0.997281
+            }
+          }
+        },
+        {
+          "id": "rts_08",
+          "latency_ms": 362.155,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_power_pylon",
+              "probabilities": {
+                "build_power_pylon": 0.999955,
+                "scrap_main_hq": 1.5e-05,
+                "build_heavy_reactor": 1.8e-05,
+                "build_turret": 1.2e-05
+              },
+              "confidence": 0.999955
+            }
+          }
+        },
+        {
+          "id": "rts_09",
+          "latency_ms": 270.994,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "rotate_conveyor",
+              "probabilities": {
+                "zoom_camera_out": 5.6e-05,
+                "build_extra_miner": 0.000176,
+                "rotate_conveyor": 0.999659,
+                "demolish_smelter": 0.000109
+              },
+              "confidence": 0.999659
+            }
+          }
+        },
+        {
+          "id": "rts_10",
+          "latency_ms": 314.106,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_capacitor_and_turbine",
+              "probabilities": {
+                "add_capacitor_and_turbine": 0.961198,
+                "build_farm": 0.017695,
+                "turn_off_shields": 0.009024,
+                "ignore_wave": 0.012082
+              },
+              "confidence": 0.961198
+            }
+          }
+        },
+        {
+          "id": "ui_01",
+          "latency_ms": 353.826,
+          "prefix_cached": false,
+          "answers": {
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.972623,
+              "confidence": 0.972623
+            },
+            "pick": {
+              "type": "choice",
+              "choice": "click_continue_tutorial",
+              "probabilities": {
+                "click_build_menu_through_modal": 4.7e-05,
+                "press_wasd_move_camera": 1.6e-05,
+                "click_continue_tutorial": 0.999884,
+                "wait_10_seconds": 5.3e-05
+              },
+              "confidence": 0.999884
+            }
+          }
+        },
+        {
+          "id": "ui_02",
+          "latency_ms": 376.746,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_save_and_exit",
+              "probabilities": {
+                "click_save_and_exit": 0.999599,
+                "click_discard_and_exit": 0.000214,
+                "force_kill_process": 7e-05,
+                "click_cancel": 0.000117
+              },
+              "confidence": 0.999599
+            }
+          }
+        },
+        {
+          "id": "ui_03",
+          "latency_ms": 364.062,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_reconnect",
+              "probabilities": {
+                "open_credits": 3e-06,
+                "click_play_anyway": 2.6e-05,
+                "click_reconnect": 0.99996,
+                "toggle_mute": 1.1e-05
+              },
+              "confidence": 0.99996
+            }
+          }
+        },
+        {
+          "id": "ui_04",
+          "latency_ms": 364.027,
+          "prefix_cached": false,
+          "answers": {
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.985299,
+              "confidence": 0.985299
+            },
+            "pick": {
+              "type": "choice",
+              "choice": "click_resume",
+              "probabilities": {
+                "open_settings": 2.8e-05,
+                "command_worker_while_paused": 3.3e-05,
+                "click_resume": 0.999923,
+                "click_quit": 1.6e-05
+              },
+              "confidence": 0.999923
+            }
+          }
+        },
+        {
+          "id": "ui_05",
+          "latency_ms": 412.142,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_workbench_and_gather",
+              "probabilities": {
+                "close_workbench_and_gather": 0.992994,
+                "stay_on_workbench": 0.004593,
+                "spam_craft_button": 0.001436,
+                "delete_copper_wire": 0.000977
+              },
+              "confidence": 0.992994
+            }
+          }
+        },
+        {
+          "id": "ui_06",
+          "latency_ms": 362.293,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_keep_changes",
+              "probabilities": {
+                "click_revert": 0.000231,
+                "click_keep_changes": 0.999108,
+                "press_alt_f4": 7.4e-05,
+                "wait_10s_to_see": 0.000588
+              },
+              "confidence": 0.999108
+            }
+          }
+        },
+        {
+          "id": "ui_07",
+          "latency_ms": 256.868,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "advance_dialogue",
+              "probabilities": {
+                "open_bug_report": 0.000129,
+                "hold_w_forward": 0.000174,
+                "click_minimap": 8.4e-05,
+                "advance_dialogue": 0.999613
+              },
+              "confidence": 0.999613
+            }
+          }
+        },
+        {
+          "id": "ui_08",
+          "latency_ms": 347.049,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dismiss_drop_junk_pickup",
+              "probabilities": {
+                "click_keycard_again": 2.8e-05,
+                "leave_keycard_behind": 0.000156,
+                "drop_all_medkits_and_ammo": 4.5e-05,
+                "dismiss_drop_junk_pickup": 0.999771
+              },
+              "confidence": 0.999771
+            }
+          }
+        },
+        {
+          "id": "ui_09",
+          "latency_ms": 370.072,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "cancel_placement_then_select_hq",
+              "probabilities": {
+                "left_click_hq_in_build_mode": 0.001076,
+                "rotate_ghost_with_r": 0.000639,
+                "scroll_zoom": 0.000522,
+                "cancel_placement_then_select_hq": 0.997763
+              },
+              "confidence": 0.997763
+            }
+          }
+        },
+        {
+          "id": "ui_10",
+          "latency_ms": 393.499,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_dropdown_then_load",
+              "probabilities": {
+                "click_covered_area": 4.8e-05,
+                "exit_to_desktop": 7e-06,
+                "close_dropdown_then_load": 0.999923,
+                "reset_all_saves": 2.1e-05
+              },
+              "confidence": 0.999923
+            }
+          }
+        },
+        {
+          "id": "dep_01",
+          "latency_ms": 398.325,
+          "prefix_cached": false,
+          "answers": {
+            "prereq_satisfied": {
+              "type": "noul",
+              "noul": 0.026702,
+              "confidence": 0.973298
+            },
+            "pick": {
+              "type": "choice",
+              "choice": "build_furnace",
+              "probabilities": {
+                "build_furnace": 0.996891,
+                "build_laser_turret_now": 0.000724,
+                "wait_for_steel": 0.00047,
+                "mine_more_iron": 0.001916
+              },
+              "confidence": 0.996891
+            }
+          }
+        },
+        {
+          "id": "dep_02",
+          "latency_ms": 388.597,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "activate_south_generator",
+              "probabilities": {
+                "toggle_north_generator_off": 0.000292,
+                "fast_travel_to_start": 0.000127,
+                "activate_south_generator": 0.999489,
+                "attack_vault_door": 9.2e-05
+              },
+              "confidence": 0.999489
+            }
+          }
+        },
+        {
+          "id": "dep_03",
+          "latency_ms": 273.503,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_research_lab",
+              "probabilities": {
+                "build_research_lab": 0.999799,
+                "click_locked_hq_upgrade": 4.2e-05,
+                "demolish_alloy_smelter": 6.2e-05,
+                "produce_more_alloy": 9.7e-05
+              },
+              "confidence": 0.999799
+            }
+          }
+        },
+        {
+          "id": "dep_04",
+          "latency_ms": 370.533,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "refine_and_pump_fuel",
+              "probabilities": {
+                "refine_and_pump_fuel": 0.999849,
+                "build_second_launch_pad": 4.4e-05,
+                "press_launch": 7e-05,
+                "dismantle_rocket_hull": 3.7e-05
+              },
+              "confidence": 0.999849
+            }
+          }
+        },
+        {
+          "id": "dep_05",
+          "latency_ms": 264.014,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "craft_nails_at_anvil",
+              "probabilities": {
+                "chop_more_trees": 1.1e-05,
+                "drop_iron_bar": 3e-06,
+                "jump_across_broken_bridge": 2.1e-05,
+                "craft_nails_at_anvil": 0.999964
+              },
+              "confidence": 0.999964
+            }
+          }
+        },
+        {
+          "id": "dep_06",
+          "latency_ms": 341.757,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "climb_west_tower_pull_lever",
+              "probabilities": {
+                "wait_for_wagon_to_fly": 0.000478,
+                "return_wagon_to_base": 0.000892,
+                "climb_west_tower_pull_lever": 0.998486,
+                "push_wagon_into_river": 0.000144
+              },
+              "confidence": 0.998486
+            }
+          }
+        },
+        {
+          "id": "dep_07",
+          "latency_ms": 409.398,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "wait_6s_for_completion",
+              "probabilities": {
+                "build_wooden_fence_everywhere": 0.001678,
+                "demolish_lab": 0.000432,
+                "cancel_and_restart_research": 0.000865,
+                "wait_6s_for_completion": 0.997026
+              },
+              "confidence": 0.997026
+            }
+          }
+        },
+        {
+          "id": "dep_08",
+          "latency_ms": 352.315,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "clear_or_expand_depot_bin",
+              "probabilities": {
+                "clear_or_expand_depot_bin": 0.999782,
+                "destroy_hovering_drone": 4e-05,
+                "build_second_copper_drone": 8e-05,
+                "mine_more_stone": 9.8e-05
+              },
+              "confidence": 0.999782
+            }
+          }
+        },
+        {
+          "id": "dep_09",
+          "latency_ms": 426.789,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "fetch_ruby_from_chest",
+              "probabilities": {
+                "farm_dungeon_for_new_ruby": 0.000241,
+                "fetch_ruby_from_chest": 0.999533,
+                "click_craft_repeatedly": 0.000169,
+                "dismantle_iron_sword": 5.8e-05
+              },
+              "confidence": 0.999533
+            }
+          }
+        },
+        {
+          "id": "dep_10",
+          "latency_ms": 594.429,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "buy_filter_craft_mask",
+              "probabilities": {
+                "sprint_into_swamp_unprotected": 0.003926,
+                "spend_all_gold_on_cosmetics": 0.000366,
+                "buy_filter_craft_mask": 0.995467,
+                "quit_quest": 0.000242
+              },
+              "confidence": 0.995467
+            }
+          }
+        },
+        {
+          "id": "cmb_01",
+          "latency_ms": 358.224,
+          "prefix_cached": false,
+          "answers": {
+            "lethal_threat": {
+              "type": "noul",
+              "noul": 0.789699,
+              "confidence": 0.789699
+            },
+            "danger_level": {
+              "type": "score",
+              "score": 1.85331,
+              "probabilities": {
+                "2": 0.858403,
+                "0": 0.005093,
+                "1": 0.136504
+              },
+              "confidence": 0.858403,
+              "legend": {
+                "2": "Imminent lethal hit",
+                "1": "Moderate threat",
+                "0": "Safe"
+              }
+            },
+            "pick": {
+              "type": "choice",
+              "choice": "dodge_roll_out",
+              "probabilities": {
+                "stand_and_emote": 0.000128,
+                "dodge_roll_out": 0.999767,
+                "channel_heavy_slash": 9.6e-05,
+                "open_inventory_map": 9e-06
+              },
+              "confidence": 0.999767
+            }
+          }
+        },
+        {
+          "id": "cmb_02",
+          "latency_ms": 310.928,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "use_medkit_in_cover",
+              "probabilities": {
+                "peek_and_trade_at_16hp": 3.8e-05,
+                "sprint_into_open_field": 3.7e-05,
+                "use_medkit_in_cover": 0.999856,
+                "reload_already_full_clip": 7e-05
+              },
+              "confidence": 0.999856
+            }
+          }
+        },
+        {
+          "id": "cmb_03",
+          "latency_ms": 355.47,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "reposition_and_hold_fire",
+              "probabilities": {
+                "fire_ultimate_into_shield": 0.000584,
+                "spam_rockets_frontally": 0.000219,
+                "reposition_and_hold_fire": 0.998629,
+                "stand_still_taking_hits": 0.000568
+              },
+              "confidence": 0.998629
+            }
+          }
+        },
+        {
+          "id": "cmb_04",
+          "latency_ms": 260.862,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "focus_finish_medic",
+              "probabilities": {
+                "destroy_background_crate": 0.000161,
+                "retreat_out_of_arena": 8.9e-05,
+                "focus_finish_medic": 0.999413,
+                "shoot_armored_tank": 0.000337
+              },
+              "confidence": 0.999413
+            }
+          }
+        },
+        {
+          "id": "cmb_05",
+          "latency_ms": 383.495,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "step_back_out_of_arc",
+              "probabilities": {
+                "attempt_dodge_roll": 0.000744,
+                "step_back_out_of_arc": 0.998754,
+                "cast_stamina_heavy_attack": 0.000212,
+                "charge_into_club": 0.00029
+              },
+              "confidence": 0.998754
+            }
+          }
+        },
+        {
+          "id": "cmb_06",
+          "latency_ms": 419.268,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "duck_into_left_alcove",
+              "probabilities": {
+                "fire_loud_rifle": 0.000841,
+                "stand_in_hallway_center": 0.002515,
+                "sprint_right_corridor": 0.001416,
+                "duck_into_left_alcove": 0.995229
+              },
+              "confidence": 0.995229
+            }
+          }
+        },
+        {
+          "id": "cmb_07",
+          "latency_ms": 352.823,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "backstep_dash_and_kite",
+              "probabilities": {
+                "engage_in_melee_brawl": 0.003094,
+                "backstep_dash_and_kite": 0.99236,
+                "stand_stationary_sniping": 0.003442,
+                "dash_forward_into_enemy": 0.001105
+              },
+              "confidence": 0.99236
+            }
+          }
+        },
+        {
+          "id": "cmb_08",
+          "latency_ms": 416.667,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ultimate_dodge_embers",
+              "probabilities": {
+                "unequip_weapon": 0.000905,
+                "cast_ultimate_now": 0.000428,
+                "hold_ultimate_dodge_embers": 0.998234,
+                "suicide_to_reset": 0.000432
+              },
+              "confidence": 0.998234
+            }
+          }
+        },
+        {
+          "id": "cmb_09",
+          "latency_ms": 449.146,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "throw_aoe_save_turret",
+              "probabilities": {
+                "throw_aoe_save_turret": 0.997016,
+                "walk_back_to_safe_base": 0.001585,
+                "single_target_distant_rock": 0.000532,
+                "wait_for_turret_destruction": 0.000867
+              },
+              "confidence": 0.997016
+            }
+          }
+        },
+        {
+          "id": "cmb_10",
+          "latency_ms": 431.674,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ledge_wait_eruption",
+              "probabilities": {
+                "turn_around_exit_level": 0.000344,
+                "jump_into_lava_pit": 0.000248,
+                "sprint_onto_bridge_now": 0.002083,
+                "hold_ledge_wait_eruption": 0.997325
+              },
+              "confidence": 0.997325
+            }
+          }
+        },
+        {
+          "id": "sym_01a",
+          "latency_ms": 379.038,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_3": 0.001769,
+                "opt_2": 0.001368,
+                "opt_1": 0.994245,
+                "opt_4": 0.002618
+              },
+              "confidence": 0.994245
+            }
+          }
+        },
+        {
+          "id": "sym_01b",
+          "latency_ms": 423.426,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_2": 0.000459,
+                "opt_4": 0.99879,
+                "opt_1": 0.000398,
+                "opt_3": 0.000353
+              },
+              "confidence": 0.99879
+            }
+          }
+        },
+        {
+          "id": "sym_02a",
+          "latency_ms": 421.714,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_4": 0.000789,
+                "opt_3": 0.000329,
+                "opt_1": 0.000912,
+                "opt_2": 0.997971
+              },
+              "confidence": 0.997971
+            }
+          }
+        },
+        {
+          "id": "sym_02b",
+          "latency_ms": 456.422,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_2": 0.00214,
+                "opt_4": 0.001193,
+                "opt_1": 0.001858,
+                "opt_3": 0.994809
+              },
+              "confidence": 0.994809
+            }
+          }
+        },
+        {
+          "id": "sym_03a",
+          "latency_ms": 381.0,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.99735,
+                "opt_2": 0.000681,
+                "opt_3": 0.000303,
+                "opt_4": 0.001666
+              },
+              "confidence": 0.99735
+            }
+          }
+        },
+        {
+          "id": "sym_03b",
+          "latency_ms": 420.971,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_2": 0.001478,
+                "opt_1": 0.001954,
+                "opt_3": 0.002009,
+                "opt_4": 0.994559
+              },
+              "confidence": 0.994559
+            }
+          }
+        },
+        {
+          "id": "sym_04a",
+          "latency_ms": 425.597,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_2": 0.0004,
+                "opt_4": 0.000255,
+                "opt_1": 0.000359,
+                "opt_3": 0.998986
+              },
+              "confidence": 0.998986
+            }
+          }
+        },
+        {
+          "id": "sym_04b",
+          "latency_ms": 366.889,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_3": 0.000134,
+                "opt_4": 0.000487,
+                "opt_1": 0.000557,
+                "opt_2": 0.998822
+              },
+              "confidence": 0.998822
+            }
+          }
+        },
+        {
+          "id": "sym_05a",
+          "latency_ms": 507.637,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_2": 0.003579,
+                "opt_1": 0.002203,
+                "opt_4": 0.001037,
+                "opt_3": 0.993181
+              },
+              "confidence": 0.993181
+            }
+          }
+        },
+        {
+          "id": "sym_05b",
+          "latency_ms": 399.885,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_4": 0.003123,
+                "opt_1": 0.002695,
+                "opt_2": 0.989507,
+                "opt_3": 0.004675
+              },
+              "confidence": 0.989507
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tier_key": "local4b",
+      "tier": "balanced",
+      "host": "local",
+      "model": "perplexity-ai/pplx-decider-flash-v1.3",
+      "status": "ok",
+      "load_sec": 1.99,
+      "exact_noncausal": false,
+      "peak_ram_mb": 2711.4,
+      "mlx_peak_metal_mb": 3342.1,
+      "peak_vram_mb": 3342.1,
+      "metrics": {
+        "total_cases": 50,
+        "correct": 49,
+        "accuracy_pct": 98.0,
+        "symmetry_pairs_passed": 5,
+        "symmetry_pairs_total": 5,
+        "symmetry_pct": 100.0,
+        "aux_noul_correct": 7,
+        "aux_noul_total": 7,
+        "aux_score_correct": 2,
+        "aux_score_total": 2,
+        "brier_mean": 0.0163,
+        "latency_p50_ms": 1101.185,
+        "latency_p95_ms": 1722.676,
+        "latency_mean_ms": 1133.091,
+        "prefix_cache_hits": 41,
+        "prefix_cache_hit_pct": 82.0,
+        "categories": {
+          "rts_placement_power": {
+            "correct": 9,
+            "total": 10,
+            "accuracy_pct": 90.0
+          },
+          "ui_modal_blockers": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "multi_step_dependencies": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "combat_movement_timing": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "symmetry_pairs": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "rts_01",
+          "latency_ms": 1841.479,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_generator",
+              "probabilities": {
+                "build_wind_generator": 0.98942,
+                "build_laser_turret": 0.00226,
+                "build_smelter": 0.006546,
+                "idle_accumulate": 0.001775
+              },
+              "confidence": 0.985893
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.997087,
+              "confidence": 0.994175
+            },
+            "urgency": {
+              "type": "score",
+              "score": 1.948396,
+              "probabilities": {
+                "0": 0.013181,
+                "1": 0.025242,
+                "2": 0.961577
+              },
+              "legend": {
+                "0": "Low - normal expansion",
+                "1": "Medium - minor inefficiency",
+                "2": "High - production crippled or failing"
+              },
+              "confidence": 0.922595
+            }
+          }
+        },
+        {
+          "id": "rts_02",
+          "latency_ms": 1217.725,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "place_tile_north",
+              "probabilities": {
+                "place_tile_east": 0.000397,
+                "place_tile_west": 0.004079,
+                "place_tile_north": 0.99499,
+                "place_tile_south": 0.000533
+              },
+              "confidence": 0.99332
+            }
+          }
+        },
+        {
+          "id": "rts_03",
+          "latency_ms": 1564.021,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_coal_or_battery",
+              "probabilities": {
+                "build_second_solar": 0.005491,
+                "build_coal_or_battery": 0.966478,
+                "build_research_lab": 0.00268,
+                "expand_storage_yard": 0.025351
+              },
+              "confidence": 0.955305
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.688764,
+              "confidence": 0.377527
+            }
+          }
+        },
+        {
+          "id": "rts_04",
+          "latency_ms": 1225.235,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_relay_and_hauler",
+              "probabilities": {
+                "build_second_mine": 0.149273,
+                "add_relay_and_hauler": 0.840218,
+                "build_more_solar": 0.008601,
+                "upgrade_hq_cosmetic": 0.001908
+              },
+              "confidence": 0.786958
+            }
+          }
+        },
+        {
+          "id": "rts_05",
+          "latency_ms": 876.654,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_first",
+              "probabilities": {
+                "build_foundry_now": 0.000499,
+                "build_wind_first": 0.998958,
+                "demolish_only_mine": 0.000229,
+                "wait_for_500_metal": 0.000314
+              },
+              "confidence": 0.998611
+            }
+          }
+        },
+        {
+          "id": "rts_06",
+          "latency_ms": 1119.999,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "repair_substation",
+              "probabilities": {
+                "repair_substation": 0.999071,
+                "build_outer_wall": 0.00031,
+                "send_engineer_scout": 0.000294,
+                "queue_research": 0.000325
+              },
+              "confidence": 0.998761
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.997782,
+              "confidence": 0.995563
+            }
+          }
+        },
+        {
+          "id": "rts_07",
+          "latency_ms": 1136.235,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "prioritize_power_plant",
+              "probabilities": {
+                "prioritize_power_plant": 0.98215,
+                "prioritize_warehouse": 0.008289,
+                "place_fourth_blueprint": 0.003013,
+                "cancel_power_plant": 0.006547
+              },
+              "confidence": 0.9762
+            }
+          }
+        },
+        {
+          "id": "rts_08",
+          "latency_ms": 1083.591,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_power_pylon",
+              "probabilities": {
+                "build_heavy_reactor": 0.000606,
+                "build_turret": 0.001061,
+                "build_power_pylon": 0.996474,
+                "scrap_main_hq": 0.001859
+              },
+              "confidence": 0.995299
+            }
+          }
+        },
+        {
+          "id": "rts_09",
+          "latency_ms": 765.638,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "rotate_conveyor",
+              "probabilities": {
+                "rotate_conveyor": 0.998109,
+                "build_extra_miner": 0.001224,
+                "demolish_smelter": 0.000305,
+                "zoom_camera_out": 0.000362
+              },
+              "confidence": 0.997479
+            }
+          }
+        },
+        {
+          "id": "rts_10",
+          "latency_ms": 1110.66,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "turn_off_shields",
+              "probabilities": {
+                "add_capacitor_and_turbine": 0.386077,
+                "turn_off_shields": 0.49573,
+                "build_farm": 0.108418,
+                "ignore_wave": 0.009775
+              },
+              "confidence": 0.32764
+            }
+          }
+        },
+        {
+          "id": "ui_01",
+          "latency_ms": 1577.473,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_continue_tutorial",
+              "probabilities": {
+                "click_continue_tutorial": 0.998057,
+                "click_build_menu_through_modal": 0.000913,
+                "press_wasd_move_camera": 0.000662,
+                "wait_10_seconds": 0.000368
+              },
+              "confidence": 0.997409
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.999118,
+              "confidence": 0.998236
+            }
+          }
+        },
+        {
+          "id": "ui_02",
+          "latency_ms": 1035.61,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_save_and_exit",
+              "probabilities": {
+                "click_save_and_exit": 0.99844,
+                "click_discard_and_exit": 0.000777,
+                "click_cancel": 0.000492,
+                "force_kill_process": 0.000291
+              },
+              "confidence": 0.99792
+            }
+          }
+        },
+        {
+          "id": "ui_03",
+          "latency_ms": 691.752,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_reconnect",
+              "probabilities": {
+                "click_play_anyway": 0.000996,
+                "click_reconnect": 0.997645,
+                "open_credits": 0.000597,
+                "toggle_mute": 0.000762
+              },
+              "confidence": 0.99686
+            }
+          }
+        },
+        {
+          "id": "ui_04",
+          "latency_ms": 872.998,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_resume",
+              "probabilities": {
+                "click_resume": 0.994358,
+                "click_quit": 0.000409,
+                "command_worker_while_paused": 0.004636,
+                "open_settings": 0.000596
+              },
+              "confidence": 0.992478
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.997376,
+              "confidence": 0.994752
+            }
+          }
+        },
+        {
+          "id": "ui_05",
+          "latency_ms": 909.877,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_workbench_and_gather",
+              "probabilities": {
+                "spam_craft_button": 0.000814,
+                "close_workbench_and_gather": 0.993548,
+                "delete_copper_wire": 0.000933,
+                "stay_on_workbench": 0.004706
+              },
+              "confidence": 0.991397
+            }
+          }
+        },
+        {
+          "id": "ui_06",
+          "latency_ms": 1049.044,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_keep_changes",
+              "probabilities": {
+                "click_keep_changes": 0.992278,
+                "click_revert": 0.00218,
+                "wait_10s_to_see": 0.004766,
+                "press_alt_f4": 0.000776
+              },
+              "confidence": 0.989704
+            }
+          }
+        },
+        {
+          "id": "ui_07",
+          "latency_ms": 850.014,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "advance_dialogue",
+              "probabilities": {
+                "advance_dialogue": 0.998904,
+                "hold_w_forward": 0.000339,
+                "open_bug_report": 0.000474,
+                "click_minimap": 0.000283
+              },
+              "confidence": 0.998538
+            }
+          }
+        },
+        {
+          "id": "ui_08",
+          "latency_ms": 955.204,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dismiss_drop_junk_pickup",
+              "probabilities": {
+                "dismiss_drop_junk_pickup": 0.934898,
+                "leave_keycard_behind": 0.005253,
+                "drop_all_medkits_and_ammo": 0.056668,
+                "click_keycard_again": 0.003181
+              },
+              "confidence": 0.913197
+            }
+          }
+        },
+        {
+          "id": "ui_09",
+          "latency_ms": 928.972,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "cancel_placement_then_select_hq",
+              "probabilities": {
+                "cancel_placement_then_select_hq": 0.997823,
+                "left_click_hq_in_build_mode": 0.00126,
+                "rotate_ghost_with_r": 0.000367,
+                "scroll_zoom": 0.00055
+              },
+              "confidence": 0.997097
+            }
+          }
+        },
+        {
+          "id": "ui_10",
+          "latency_ms": 768.441,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_dropdown_then_load",
+              "probabilities": {
+                "close_dropdown_then_load": 0.995062,
+                "click_covered_area": 0.004004,
+                "reset_all_saves": 0.000393,
+                "exit_to_desktop": 0.00054
+              },
+              "confidence": 0.993416
+            }
+          }
+        },
+        {
+          "id": "dep_01",
+          "latency_ms": 2157.615,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_furnace",
+              "probabilities": {
+                "build_furnace": 0.997876,
+                "build_laser_turret_now": 0.000433,
+                "mine_more_iron": 0.001377,
+                "wait_for_steel": 0.000314
+              },
+              "confidence": 0.997167
+            },
+            "prereq_satisfied": {
+              "type": "noul",
+              "noul": 0.000841,
+              "confidence": 0.998318
+            }
+          }
+        },
+        {
+          "id": "dep_02",
+          "latency_ms": 777.307,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "activate_south_generator",
+              "probabilities": {
+                "attack_vault_door": 0.000451,
+                "activate_south_generator": 0.998369,
+                "toggle_north_generator_off": 0.000327,
+                "fast_travel_to_start": 0.000853
+              },
+              "confidence": 0.997826
+            }
+          }
+        },
+        {
+          "id": "dep_03",
+          "latency_ms": 1091.709,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_research_lab",
+              "probabilities": {
+                "click_locked_hq_upgrade": 0.000129,
+                "build_research_lab": 0.999676,
+                "produce_more_alloy": 8.5e-05,
+                "demolish_alloy_smelter": 0.000111
+              },
+              "confidence": 0.999568
+            }
+          }
+        },
+        {
+          "id": "dep_04",
+          "latency_ms": 1169.249,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "refine_and_pump_fuel",
+              "probabilities": {
+                "press_launch": 0.000198,
+                "refine_and_pump_fuel": 0.999452,
+                "build_second_launch_pad": 0.00019,
+                "dismantle_rocket_hull": 0.00016
+              },
+              "confidence": 0.99927
+            }
+          }
+        },
+        {
+          "id": "dep_05",
+          "latency_ms": 1270.997,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "craft_nails_at_anvil",
+              "probabilities": {
+                "craft_nails_at_anvil": 0.997204,
+                "chop_more_trees": 0.00195,
+                "jump_across_broken_bridge": 0.000291,
+                "drop_iron_bar": 0.000556
+              },
+              "confidence": 0.996272
+            }
+          }
+        },
+        {
+          "id": "dep_06",
+          "latency_ms": 895.975,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "climb_west_tower_pull_lever",
+              "probabilities": {
+                "push_wagon_into_river": 0.00108,
+                "climb_west_tower_pull_lever": 0.996871,
+                "return_wagon_to_base": 0.001114,
+                "wait_for_wagon_to_fly": 0.000935
+              },
+              "confidence": 0.995828
+            }
+          }
+        },
+        {
+          "id": "dep_07",
+          "latency_ms": 1151.097,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "wait_6s_for_completion",
+              "probabilities": {
+                "cancel_and_restart_research": 0.000446,
+                "wait_6s_for_completion": 0.998397,
+                "demolish_lab": 0.00033,
+                "build_wooden_fence_everywhere": 0.000827
+              },
+              "confidence": 0.997862
+            }
+          }
+        },
+        {
+          "id": "dep_08",
+          "latency_ms": 1411.681,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "clear_or_expand_depot_bin",
+              "probabilities": {
+                "clear_or_expand_depot_bin": 0.996242,
+                "build_second_copper_drone": 0.001609,
+                "destroy_hovering_drone": 0.001414,
+                "mine_more_stone": 0.000735
+              },
+              "confidence": 0.99499
+            }
+          }
+        },
+        {
+          "id": "dep_09",
+          "latency_ms": 1263.494,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "fetch_ruby_from_chest",
+              "probabilities": {
+                "fetch_ruby_from_chest": 0.995437,
+                "farm_dungeon_for_new_ruby": 0.003528,
+                "dismantle_iron_sword": 0.000591,
+                "click_craft_repeatedly": 0.000444
+              },
+              "confidence": 0.993916
+            }
+          }
+        },
+        {
+          "id": "dep_10",
+          "latency_ms": 1138.522,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "buy_filter_craft_mask",
+              "probabilities": {
+                "buy_filter_craft_mask": 0.998258,
+                "sprint_into_swamp_unprotected": 0.00102,
+                "spend_all_gold_on_cosmetics": 0.000305,
+                "quit_quest": 0.000418
+              },
+              "confidence": 0.997677
+            }
+          }
+        },
+        {
+          "id": "cmb_01",
+          "latency_ms": 2191.323,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dodge_roll_out",
+              "probabilities": {
+                "dodge_roll_out": 0.998486,
+                "channel_heavy_slash": 0.000802,
+                "stand_and_emote": 0.000293,
+                "open_inventory_map": 0.000419
+              },
+              "confidence": 0.997982
+            },
+            "lethal_threat": {
+              "type": "noul",
+              "noul": 0.99354,
+              "confidence": 0.987079
+            },
+            "danger_level": {
+              "type": "score",
+              "score": 1.930241,
+              "probabilities": {
+                "0": 0.009818,
+                "1": 0.050123,
+                "2": 0.940059
+              },
+              "legend": {
+                "0": "Safe",
+                "1": "Moderate threat",
+                "2": "Imminent lethal hit"
+              },
+              "confidence": 0.895361
+            }
+          }
+        },
+        {
+          "id": "cmb_02",
+          "latency_ms": 1161.259,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "use_medkit_in_cover",
+              "probabilities": {
+                "use_medkit_in_cover": 0.990909,
+                "peek_and_trade_at_16hp": 0.005895,
+                "sprint_into_open_field": 0.001659,
+                "reload_already_full_clip": 0.001537
+              },
+              "confidence": 0.987878
+            }
+          }
+        },
+        {
+          "id": "cmb_03",
+          "latency_ms": 1006.324,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "reposition_and_hold_fire",
+              "probabilities": {
+                "fire_ultimate_into_shield": 0.006332,
+                "reposition_and_hold_fire": 0.991617,
+                "spam_rockets_frontally": 0.001134,
+                "stand_still_taking_hits": 0.000917
+              },
+              "confidence": 0.988823
+            }
+          }
+        },
+        {
+          "id": "cmb_04",
+          "latency_ms": 1265.065,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "focus_finish_medic",
+              "probabilities": {
+                "focus_finish_medic": 0.983043,
+                "shoot_armored_tank": 0.012052,
+                "retreat_out_of_arena": 0.003731,
+                "destroy_background_crate": 0.001173
+              },
+              "confidence": 0.977391
+            }
+          }
+        },
+        {
+          "id": "cmb_05",
+          "latency_ms": 1044.065,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "step_back_out_of_arc",
+              "probabilities": {
+                "attempt_dodge_roll": 0.006786,
+                "step_back_out_of_arc": 0.980413,
+                "charge_into_club": 0.007902,
+                "cast_stamina_heavy_attack": 0.004898
+              },
+              "confidence": 0.973884
+            }
+          }
+        },
+        {
+          "id": "cmb_06",
+          "latency_ms": 1364.542,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "duck_into_left_alcove",
+              "probabilities": {
+                "duck_into_left_alcove": 0.997315,
+                "sprint_right_corridor": 0.001082,
+                "fire_loud_rifle": 0.00062,
+                "stand_in_hallway_center": 0.000983
+              },
+              "confidence": 0.99642
+            }
+          }
+        },
+        {
+          "id": "cmb_07",
+          "latency_ms": 1043.144,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "backstep_dash_and_kite",
+              "probabilities": {
+                "backstep_dash_and_kite": 0.989584,
+                "engage_in_melee_brawl": 0.002225,
+                "stand_stationary_sniping": 0.004727,
+                "dash_forward_into_enemy": 0.003463
+              },
+              "confidence": 0.986112
+            }
+          }
+        },
+        {
+          "id": "cmb_08",
+          "latency_ms": 949.988,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ultimate_dodge_embers",
+              "probabilities": {
+                "cast_ultimate_now": 0.002811,
+                "hold_ultimate_dodge_embers": 0.994157,
+                "suicide_to_reset": 0.000793,
+                "unequip_weapon": 0.00224
+              },
+              "confidence": 0.992209
+            }
+          }
+        },
+        {
+          "id": "cmb_09",
+          "latency_ms": 1435.566,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "throw_aoe_save_turret",
+              "probabilities": {
+                "throw_aoe_save_turret": 0.993615,
+                "walk_back_to_safe_base": 0.003382,
+                "single_target_distant_rock": 0.001062,
+                "wait_for_turret_destruction": 0.001942
+              },
+              "confidence": 0.991486
+            }
+          }
+        },
+        {
+          "id": "cmb_10",
+          "latency_ms": 1227.936,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ledge_wait_eruption",
+              "probabilities": {
+                "sprint_onto_bridge_now": 0.14383,
+                "hold_ledge_wait_eruption": 0.794173,
+                "jump_into_lava_pit": 0.003658,
+                "turn_around_exit_level": 0.058339
+              },
+              "confidence": 0.725565
+            }
+          }
+        },
+        {
+          "id": "sym_01a",
+          "latency_ms": 1289.854,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.95512,
+                "opt_2": 0.019316,
+                "opt_3": 0.015818,
+                "opt_4": 0.009746
+              },
+              "confidence": 0.94016
+            }
+          }
+        },
+        {
+          "id": "sym_01b",
+          "latency_ms": 890.652,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_1": 0.027699,
+                "opt_2": 0.023807,
+                "opt_3": 0.019523,
+                "opt_4": 0.92897
+              },
+              "confidence": 0.905294
+            }
+          }
+        },
+        {
+          "id": "sym_02a",
+          "latency_ms": 1018.185,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.012998,
+                "opt_2": 0.965381,
+                "opt_3": 0.013325,
+                "opt_4": 0.008295
+              },
+              "confidence": 0.953841
+            }
+          }
+        },
+        {
+          "id": "sym_02b",
+          "latency_ms": 632.37,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.013654,
+                "opt_2": 0.01582,
+                "opt_3": 0.959629,
+                "opt_4": 0.010897
+              },
+              "confidence": 0.946173
+            }
+          }
+        },
+        {
+          "id": "sym_03a",
+          "latency_ms": 1234.786,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.987568,
+                "opt_2": 0.002016,
+                "opt_3": 0.003421,
+                "opt_4": 0.006995
+              },
+              "confidence": 0.983423
+            }
+          }
+        },
+        {
+          "id": "sym_03b",
+          "latency_ms": 787.962,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_1": 0.012696,
+                "opt_2": 0.002024,
+                "opt_3": 0.000789,
+                "opt_4": 0.984491
+              },
+              "confidence": 0.979322
+            }
+          }
+        },
+        {
+          "id": "sym_04a",
+          "latency_ms": 1325.707,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.031869,
+                "opt_2": 0.01195,
+                "opt_3": 0.922952,
+                "opt_4": 0.033229
+              },
+              "confidence": 0.89727
+            }
+          }
+        },
+        {
+          "id": "sym_04b",
+          "latency_ms": 882.959,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.041629,
+                "opt_2": 0.917074,
+                "opt_3": 0.009836,
+                "opt_4": 0.031461
+              },
+              "confidence": 0.889432
+            }
+          }
+        },
+        {
+          "id": "sym_05a",
+          "latency_ms": 1256.786,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.015671,
+                "opt_2": 0.075894,
+                "opt_3": 0.89792,
+                "opt_4": 0.010514
+              },
+              "confidence": 0.863894
+            }
+          }
+        },
+        {
+          "id": "sym_05b",
+          "latency_ms": 737.796,
+          "prefix_cached": true,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.006949,
+                "opt_2": 0.939342,
+                "opt_3": 0.043413,
+                "opt_4": 0.010297
+              },
+              "confidence": 0.919122
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tier_key": "local4b_exact",
+      "tier": "balanced",
+      "host": "local",
+      "model": "perplexity-ai/pplx-decider-flash-v1.3",
+      "status": "ok",
+      "load_sec": 2.12,
+      "exact_noncausal": true,
+      "peak_ram_mb": 2781.6,
+      "mlx_peak_metal_mb": 3290.5,
+      "peak_vram_mb": 3290.5,
+      "metrics": {
+        "total_cases": 50,
+        "correct": 50,
+        "accuracy_pct": 100.0,
+        "symmetry_pairs_passed": 5,
+        "symmetry_pairs_total": 5,
+        "symmetry_pct": 100.0,
+        "aux_noul_correct": 6,
+        "aux_noul_total": 7,
+        "aux_score_correct": 2,
+        "aux_score_total": 2,
+        "brier_mean": 0.0114,
+        "latency_p50_ms": 1290.954,
+        "latency_p95_ms": 2606.43,
+        "latency_mean_ms": 1409.908,
+        "prefix_cache_hits": 0,
+        "prefix_cache_hit_pct": 0.0,
+        "categories": {
+          "rts_placement_power": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "ui_modal_blockers": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "multi_step_dependencies": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "combat_movement_timing": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "symmetry_pairs": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "rts_01",
+          "latency_ms": 3237.373,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_generator",
+              "probabilities": {
+                "build_wind_generator": 0.985596,
+                "build_laser_turret": 0.002979,
+                "build_smelter": 0.009701,
+                "idle_accumulate": 0.001724
+              },
+              "confidence": 0.980795
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.998076,
+              "confidence": 0.996153
+            },
+            "urgency": {
+              "type": "score",
+              "score": 1.942853,
+              "probabilities": {
+                "0": 0.012528,
+                "1": 0.032092,
+                "2": 0.955381
+              },
+              "legend": {
+                "0": "Low - normal expansion",
+                "1": "Medium - minor inefficiency",
+                "2": "High - production crippled or failing"
+              },
+              "confidence": 0.914279
+            }
+          }
+        },
+        {
+          "id": "rts_02",
+          "latency_ms": 1395.412,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "place_tile_north",
+              "probabilities": {
+                "place_tile_east": 0.000369,
+                "place_tile_west": 0.004855,
+                "place_tile_north": 0.994302,
+                "place_tile_south": 0.000474
+              },
+              "confidence": 0.992403
+            }
+          }
+        },
+        {
+          "id": "rts_03",
+          "latency_ms": 2443.55,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_coal_or_battery",
+              "probabilities": {
+                "build_second_solar": 0.004282,
+                "build_coal_or_battery": 0.974156,
+                "build_research_lab": 0.002379,
+                "expand_storage_yard": 0.019183
+              },
+              "confidence": 0.965542
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.292459,
+              "confidence": 0.415082
+            }
+          }
+        },
+        {
+          "id": "rts_04",
+          "latency_ms": 1434.688,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_relay_and_hauler",
+              "probabilities": {
+                "build_second_mine": 0.054671,
+                "add_relay_and_hauler": 0.937123,
+                "build_more_solar": 0.00668,
+                "upgrade_hq_cosmetic": 0.001527
+              },
+              "confidence": 0.916163
+            }
+          }
+        },
+        {
+          "id": "rts_05",
+          "latency_ms": 1333.45,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_first",
+              "probabilities": {
+                "build_foundry_now": 0.000343,
+                "build_wind_first": 0.99926,
+                "demolish_only_mine": 0.000164,
+                "wait_for_500_metal": 0.000232
+              },
+              "confidence": 0.999014
+            }
+          }
+        },
+        {
+          "id": "rts_06",
+          "latency_ms": 2412.806,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "repair_substation",
+              "probabilities": {
+                "repair_substation": 0.998956,
+                "build_outer_wall": 0.000336,
+                "send_engineer_scout": 0.00031,
+                "queue_research": 0.000398
+              },
+              "confidence": 0.998608
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.99753,
+              "confidence": 0.99506
+            }
+          }
+        },
+        {
+          "id": "rts_07",
+          "latency_ms": 1344.582,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "prioritize_power_plant",
+              "probabilities": {
+                "prioritize_power_plant": 0.962725,
+                "prioritize_warehouse": 0.021708,
+                "place_fourth_blueprint": 0.005789,
+                "cancel_power_plant": 0.009779
+              },
+              "confidence": 0.950299
+            }
+          }
+        },
+        {
+          "id": "rts_08",
+          "latency_ms": 1403.452,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_power_pylon",
+              "probabilities": {
+                "build_heavy_reactor": 0.000392,
+                "build_turret": 0.000905,
+                "build_power_pylon": 0.997246,
+                "scrap_main_hq": 0.001457
+              },
+              "confidence": 0.996328
+            }
+          }
+        },
+        {
+          "id": "rts_09",
+          "latency_ms": 1112.249,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "rotate_conveyor",
+              "probabilities": {
+                "rotate_conveyor": 0.998182,
+                "build_extra_miner": 0.001247,
+                "demolish_smelter": 0.000252,
+                "zoom_camera_out": 0.000319
+              },
+              "confidence": 0.997576
+            }
+          }
+        },
+        {
+          "id": "rts_10",
+          "latency_ms": 1397.924,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_capacitor_and_turbine",
+              "probabilities": {
+                "add_capacitor_and_turbine": 0.452888,
+                "turn_off_shields": 0.407165,
+                "build_farm": 0.129805,
+                "ignore_wave": 0.010142
+              },
+              "confidence": 0.270518
+            }
+          }
+        },
+        {
+          "id": "ui_01",
+          "latency_ms": 1894.702,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_continue_tutorial",
+              "probabilities": {
+                "click_continue_tutorial": 0.998793,
+                "click_build_menu_through_modal": 0.000558,
+                "press_wasd_move_camera": 0.000419,
+                "wait_10_seconds": 0.00023
+              },
+              "confidence": 0.998391
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.999231,
+              "confidence": 0.998461
+            }
+          }
+        },
+        {
+          "id": "ui_02",
+          "latency_ms": 1135.615,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_save_and_exit",
+              "probabilities": {
+                "click_save_and_exit": 0.998817,
+                "click_discard_and_exit": 0.000536,
+                "click_cancel": 0.000418,
+                "force_kill_process": 0.000229
+              },
+              "confidence": 0.998423
+            }
+          }
+        },
+        {
+          "id": "ui_03",
+          "latency_ms": 1011.395,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_reconnect",
+              "probabilities": {
+                "click_play_anyway": 0.000578,
+                "click_reconnect": 0.998509,
+                "open_credits": 0.000399,
+                "toggle_mute": 0.000515
+              },
+              "confidence": 0.998011
+            }
+          }
+        },
+        {
+          "id": "ui_04",
+          "latency_ms": 1659.717,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_resume",
+              "probabilities": {
+                "click_resume": 0.997306,
+                "click_quit": 0.000226,
+                "command_worker_while_paused": 0.002102,
+                "open_settings": 0.000366
+              },
+              "confidence": 0.996408
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.998503,
+              "confidence": 0.997006
+            }
+          }
+        },
+        {
+          "id": "ui_05",
+          "latency_ms": 1081.175,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_workbench_and_gather",
+              "probabilities": {
+                "spam_craft_button": 0.000521,
+                "close_workbench_and_gather": 0.996522,
+                "delete_copper_wire": 0.000746,
+                "stay_on_workbench": 0.00221
+              },
+              "confidence": 0.995363
+            }
+          }
+        },
+        {
+          "id": "ui_06",
+          "latency_ms": 1100.159,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_keep_changes",
+              "probabilities": {
+                "click_keep_changes": 0.996904,
+                "click_revert": 0.000962,
+                "wait_10s_to_see": 0.001664,
+                "press_alt_f4": 0.00047
+              },
+              "confidence": 0.995872
+            }
+          }
+        },
+        {
+          "id": "ui_07",
+          "latency_ms": 989.128,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "advance_dialogue",
+              "probabilities": {
+                "advance_dialogue": 0.999349,
+                "hold_w_forward": 0.000216,
+                "open_bug_report": 0.000235,
+                "click_minimap": 0.0002
+              },
+              "confidence": 0.999132
+            }
+          }
+        },
+        {
+          "id": "ui_08",
+          "latency_ms": 1231.454,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dismiss_drop_junk_pickup",
+              "probabilities": {
+                "dismiss_drop_junk_pickup": 0.925254,
+                "leave_keycard_behind": 0.003461,
+                "drop_all_medkits_and_ammo": 0.069097,
+                "click_keycard_again": 0.002188
+              },
+              "confidence": 0.900339
+            }
+          }
+        },
+        {
+          "id": "ui_09",
+          "latency_ms": 1157.183,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "cancel_placement_then_select_hq",
+              "probabilities": {
+                "cancel_placement_then_select_hq": 0.998828,
+                "left_click_hq_in_build_mode": 0.000585,
+                "rotate_ghost_with_r": 0.00021,
+                "scroll_zoom": 0.000377
+              },
+              "confidence": 0.998437
+            }
+          }
+        },
+        {
+          "id": "ui_10",
+          "latency_ms": 1082.82,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_dropdown_then_load",
+              "probabilities": {
+                "close_dropdown_then_load": 0.996748,
+                "click_covered_area": 0.002587,
+                "reset_all_saves": 0.000277,
+                "exit_to_desktop": 0.000389
+              },
+              "confidence": 0.995663
+            }
+          }
+        },
+        {
+          "id": "dep_01",
+          "latency_ms": 2739.695,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_furnace",
+              "probabilities": {
+                "build_furnace": 0.999451,
+                "build_laser_turret_now": 0.000132,
+                "mine_more_iron": 0.000322,
+                "wait_for_steel": 9.5e-05
+              },
+              "confidence": 0.999268
+            },
+            "prereq_satisfied": {
+              "type": "noul",
+              "noul": 0.000478,
+              "confidence": 0.999043
+            }
+          }
+        },
+        {
+          "id": "dep_02",
+          "latency_ms": 1049.611,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "activate_south_generator",
+              "probabilities": {
+                "attack_vault_door": 0.000242,
+                "activate_south_generator": 0.999378,
+                "toggle_north_generator_off": 0.000148,
+                "fast_travel_to_start": 0.000232
+              },
+              "confidence": 0.999171
+            }
+          }
+        },
+        {
+          "id": "dep_03",
+          "latency_ms": 1487.672,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_research_lab",
+              "probabilities": {
+                "click_locked_hq_upgrade": 0.00015,
+                "build_research_lab": 0.999696,
+                "produce_more_alloy": 7.3e-05,
+                "demolish_alloy_smelter": 8.2e-05
+              },
+              "confidence": 0.999594
+            }
+          }
+        },
+        {
+          "id": "dep_04",
+          "latency_ms": 1197.869,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "refine_and_pump_fuel",
+              "probabilities": {
+                "press_launch": 0.000199,
+                "refine_and_pump_fuel": 0.999508,
+                "build_second_launch_pad": 0.000166,
+                "dismantle_rocket_hull": 0.000127
+              },
+              "confidence": 0.999343
+            }
+          }
+        },
+        {
+          "id": "dep_05",
+          "latency_ms": 1293.376,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "craft_nails_at_anvil",
+              "probabilities": {
+                "craft_nails_at_anvil": 0.996862,
+                "chop_more_trees": 0.001983,
+                "jump_across_broken_bridge": 0.000367,
+                "drop_iron_bar": 0.000787
+              },
+              "confidence": 0.995816
+            }
+          }
+        },
+        {
+          "id": "dep_06",
+          "latency_ms": 1192.771,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "climb_west_tower_pull_lever",
+              "probabilities": {
+                "push_wagon_into_river": 0.000678,
+                "climb_west_tower_pull_lever": 0.998326,
+                "return_wagon_to_base": 0.000541,
+                "wait_for_wagon_to_fly": 0.000455
+              },
+              "confidence": 0.997768
+            }
+          }
+        },
+        {
+          "id": "dep_07",
+          "latency_ms": 1361.056,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "wait_6s_for_completion",
+              "probabilities": {
+                "cancel_and_restart_research": 0.000413,
+                "wait_6s_for_completion": 0.998829,
+                "demolish_lab": 0.000278,
+                "build_wooden_fence_everywhere": 0.00048
+              },
+              "confidence": 0.998438
+            }
+          }
+        },
+        {
+          "id": "dep_08",
+          "latency_ms": 1550.097,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "clear_or_expand_depot_bin",
+              "probabilities": {
+                "clear_or_expand_depot_bin": 0.996366,
+                "build_second_copper_drone": 0.001283,
+                "destroy_hovering_drone": 0.001346,
+                "mine_more_stone": 0.001005
+              },
+              "confidence": 0.995155
+            }
+          }
+        },
+        {
+          "id": "dep_09",
+          "latency_ms": 1500.855,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "fetch_ruby_from_chest",
+              "probabilities": {
+                "fetch_ruby_from_chest": 0.998361,
+                "farm_dungeon_for_new_ruby": 0.001112,
+                "dismantle_iron_sword": 0.000321,
+                "click_craft_repeatedly": 0.000206
+              },
+              "confidence": 0.997815
+            }
+          }
+        },
+        {
+          "id": "dep_10",
+          "latency_ms": 1470.492,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "buy_filter_craft_mask",
+              "probabilities": {
+                "buy_filter_craft_mask": 0.999009,
+                "sprint_into_swamp_unprotected": 0.000539,
+                "spend_all_gold_on_cosmetics": 0.000197,
+                "quit_quest": 0.000254
+              },
+              "confidence": 0.998679
+            }
+          }
+        },
+        {
+          "id": "cmb_01",
+          "latency_ms": 3634.131,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dodge_roll_out",
+              "probabilities": {
+                "dodge_roll_out": 0.998538,
+                "channel_heavy_slash": 0.000762,
+                "stand_and_emote": 0.000274,
+                "open_inventory_map": 0.000425
+              },
+              "confidence": 0.998051
+            },
+            "lethal_threat": {
+              "type": "noul",
+              "noul": 0.997923,
+              "confidence": 0.995846
+            },
+            "danger_level": {
+              "type": "score",
+              "score": 1.935336,
+              "probabilities": {
+                "0": 0.008673,
+                "1": 0.047318,
+                "2": 0.944009
+              },
+              "legend": {
+                "0": "Safe",
+                "1": "Moderate threat",
+                "2": "Imminent lethal hit"
+              },
+              "confidence": 0.903004
+            }
+          }
+        },
+        {
+          "id": "cmb_02",
+          "latency_ms": 1526.784,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "use_medkit_in_cover",
+              "probabilities": {
+                "use_medkit_in_cover": 0.984339,
+                "peek_and_trade_at_16hp": 0.011766,
+                "sprint_into_open_field": 0.002166,
+                "reload_already_full_clip": 0.00173
+              },
+              "confidence": 0.979118
+            }
+          }
+        },
+        {
+          "id": "cmb_03",
+          "latency_ms": 1548.798,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "reposition_and_hold_fire",
+              "probabilities": {
+                "fire_ultimate_into_shield": 0.008237,
+                "reposition_and_hold_fire": 0.989153,
+                "spam_rockets_frontally": 0.001453,
+                "stand_still_taking_hits": 0.001157
+              },
+              "confidence": 0.985538
+            }
+          }
+        },
+        {
+          "id": "cmb_04",
+          "latency_ms": 1550.526,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "focus_finish_medic",
+              "probabilities": {
+                "focus_finish_medic": 0.986069,
+                "shoot_armored_tank": 0.007926,
+                "retreat_out_of_arena": 0.004954,
+                "destroy_background_crate": 0.001052
+              },
+              "confidence": 0.981425
+            }
+          }
+        },
+        {
+          "id": "cmb_05",
+          "latency_ms": 1245.771,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "step_back_out_of_arc",
+              "probabilities": {
+                "attempt_dodge_roll": 0.003248,
+                "step_back_out_of_arc": 0.991345,
+                "charge_into_club": 0.003052,
+                "cast_stamina_heavy_attack": 0.002355
+              },
+              "confidence": 0.98846
+            }
+          }
+        },
+        {
+          "id": "cmb_06",
+          "latency_ms": 1328.656,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "duck_into_left_alcove",
+              "probabilities": {
+                "duck_into_left_alcove": 0.995442,
+                "sprint_right_corridor": 0.00178,
+                "fire_loud_rifle": 0.000639,
+                "stand_in_hallway_center": 0.002139
+              },
+              "confidence": 0.993923
+            }
+          }
+        },
+        {
+          "id": "cmb_07",
+          "latency_ms": 1288.531,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "backstep_dash_and_kite",
+              "probabilities": {
+                "backstep_dash_and_kite": 0.991223,
+                "engage_in_melee_brawl": 0.001847,
+                "stand_stationary_sniping": 0.004165,
+                "dash_forward_into_enemy": 0.002766
+              },
+              "confidence": 0.988297
+            }
+          }
+        },
+        {
+          "id": "cmb_08",
+          "latency_ms": 1196.178,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ultimate_dodge_embers",
+              "probabilities": {
+                "cast_ultimate_now": 0.002725,
+                "hold_ultimate_dodge_embers": 0.99508,
+                "suicide_to_reset": 0.000688,
+                "unequip_weapon": 0.001507
+              },
+              "confidence": 0.993439
+            }
+          }
+        },
+        {
+          "id": "cmb_09",
+          "latency_ms": 1297.119,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "throw_aoe_save_turret",
+              "probabilities": {
+                "throw_aoe_save_turret": 0.992608,
+                "walk_back_to_safe_base": 0.003624,
+                "single_target_distant_rock": 0.001065,
+                "wait_for_turret_destruction": 0.002703
+              },
+              "confidence": 0.990143
+            }
+          }
+        },
+        {
+          "id": "cmb_10",
+          "latency_ms": 1504.065,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ledge_wait_eruption",
+              "probabilities": {
+                "sprint_onto_bridge_now": 0.104846,
+                "hold_ledge_wait_eruption": 0.807367,
+                "jump_into_lava_pit": 0.003706,
+                "turn_around_exit_level": 0.084081
+              },
+              "confidence": 0.743156
+            }
+          }
+        },
+        {
+          "id": "sym_01a",
+          "latency_ms": 1035.801,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.964516,
+                "opt_2": 0.018425,
+                "opt_3": 0.011644,
+                "opt_4": 0.005415
+              },
+              "confidence": 0.952688
+            }
+          }
+        },
+        {
+          "id": "sym_01b",
+          "latency_ms": 985.653,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_1": 0.004211,
+                "opt_2": 0.006057,
+                "opt_3": 0.009698,
+                "opt_4": 0.980034
+              },
+              "confidence": 0.973379
+            }
+          }
+        },
+        {
+          "id": "sym_02a",
+          "latency_ms": 832.716,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.003193,
+                "opt_2": 0.991709,
+                "opt_3": 0.00333,
+                "opt_4": 0.001768
+              },
+              "confidence": 0.988946
+            }
+          }
+        },
+        {
+          "id": "sym_02b",
+          "latency_ms": 821.954,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.001666,
+                "opt_2": 0.002819,
+                "opt_3": 0.99301,
+                "opt_4": 0.002504
+              },
+              "confidence": 0.99068
+            }
+          }
+        },
+        {
+          "id": "sym_03a",
+          "latency_ms": 1122.459,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.992563,
+                "opt_2": 0.001144,
+                "opt_3": 0.001789,
+                "opt_4": 0.004504
+              },
+              "confidence": 0.990083
+            }
+          }
+        },
+        {
+          "id": "sym_03b",
+          "latency_ms": 1067.904,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_1": 0.003916,
+                "opt_2": 0.001005,
+                "opt_3": 0.000303,
+                "opt_4": 0.994775
+              },
+              "confidence": 0.993034
+            }
+          }
+        },
+        {
+          "id": "sym_04a",
+          "latency_ms": 931.108,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.011004,
+                "opt_2": 0.004927,
+                "opt_3": 0.961763,
+                "opt_4": 0.022306
+              },
+              "confidence": 0.949018
+            }
+          }
+        },
+        {
+          "id": "sym_04b",
+          "latency_ms": 945.164,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.015594,
+                "opt_2": 0.971961,
+                "opt_3": 0.004036,
+                "opt_4": 0.008409
+              },
+              "confidence": 0.962615
+            }
+          }
+        },
+        {
+          "id": "sym_05a",
+          "latency_ms": 959.687,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.008549,
+                "opt_2": 0.030748,
+                "opt_3": 0.955773,
+                "opt_4": 0.00493
+              },
+              "confidence": 0.94103
+            }
+          }
+        },
+        {
+          "id": "sym_05b",
+          "latency_ms": 970.062,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.004194,
+                "opt_2": 0.973884,
+                "opt_3": 0.016465,
+                "opt_4": 0.005457
+              },
+              "confidence": 0.965179
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tier_key": "utility",
+      "tier": "utility",
+      "host": "inproc",
+      "model": "localpilot/utility-v1",
+      "status": "ok",
+      "peak_ram_mb": 0.08,
+      "peak_vram_mb": 0.0,
+      "metrics": {
+        "total_cases": 50,
+        "correct": 36,
+        "accuracy_pct": 72.0,
+        "symmetry_pairs_passed": 3,
+        "symmetry_pairs_total": 5,
+        "symmetry_pct": 60.0,
+        "aux_noul_correct": 6,
+        "aux_noul_total": 7,
+        "aux_score_correct": 0,
+        "aux_score_total": 2,
+        "brier_mean": 0.465,
+        "latency_p50_ms": 0.037,
+        "latency_p95_ms": 0.066,
+        "latency_mean_ms": 0.042,
+        "prefix_cache_hits": 0,
+        "prefix_cache_hit_pct": 0.0,
+        "categories": {
+          "rts_placement_power": {
+            "correct": 7,
+            "total": 10,
+            "accuracy_pct": 70.0
+          },
+          "ui_modal_blockers": {
+            "correct": 10,
+            "total": 10,
+            "accuracy_pct": 100.0
+          },
+          "multi_step_dependencies": {
+            "correct": 8,
+            "total": 10,
+            "accuracy_pct": 80.0
+          },
+          "combat_movement_timing": {
+            "correct": 4,
+            "total": 10,
+            "accuracy_pct": 40.0
+          },
+          "symmetry_pairs": {
+            "correct": 7,
+            "total": 10,
+            "accuracy_pct": 70.0
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "rts_01",
+          "latency_ms": 0.176,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_generator",
+              "probabilities": {
+                "build_wind_generator": 0.439176,
+                "build_laser_turret": 0.266374,
+                "build_smelter": 0.266374,
+                "idle_accumulate": 0.028076
+              },
+              "confidence": 0.252235
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.759511,
+              "confidence": 0.519022
+            },
+            "urgency": {
+              "type": "score",
+              "score": 1.0,
+              "probabilities": {
+                "0": 0.322043,
+                "1": 0.355913,
+                "2": 0.322043
+              },
+              "legend": {
+                "0": "Low - normal expansion",
+                "1": "Medium - minor inefficiency",
+                "2": "High - production crippled or failing"
+              },
+              "confidence": 0.03387
+            }
+          }
+        },
+        {
+          "id": "rts_02",
+          "latency_ms": 0.058,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "place_tile_west",
+              "probabilities": {
+                "place_tile_east": 0.230052,
+                "place_tile_west": 0.295392,
+                "place_tile_north": 0.295392,
+                "place_tile_south": 0.179164
+              },
+              "confidence": 0.060523
+            }
+          }
+        },
+        {
+          "id": "rts_03",
+          "latency_ms": 0.066,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_second_solar",
+              "probabilities": {
+                "build_second_solar": 0.476086,
+                "build_coal_or_battery": 0.213919,
+                "build_research_lab": 0.143394,
+                "expand_storage_yard": 0.1666
+              },
+              "confidence": 0.301448
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.802184,
+              "confidence": 0.604368
+            }
+          }
+        },
+        {
+          "id": "rts_04",
+          "latency_ms": 0.047,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_more_solar",
+              "probabilities": {
+                "build_second_mine": 0.288029,
+                "add_relay_and_hauler": 0.247909,
+                "build_more_solar": 0.334642,
+                "upgrade_hq_cosmetic": 0.12942
+              },
+              "confidence": 0.112856
+            }
+          }
+        },
+        {
+          "id": "rts_05",
+          "latency_ms": 0.037,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_wind_first",
+              "probabilities": {
+                "build_foundry_now": 0.362211,
+                "build_wind_first": 0.420829,
+                "demolish_only_mine": 0.140082,
+                "wait_for_500_metal": 0.076879
+              },
+              "confidence": 0.227772
+            }
+          }
+        },
+        {
+          "id": "rts_06",
+          "latency_ms": 0.056,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "repair_substation",
+              "probabilities": {
+                "repair_substation": 0.425897,
+                "build_outer_wall": 0.191368,
+                "send_engineer_scout": 0.191368,
+                "queue_research": 0.191368
+              },
+              "confidence": 0.234529
+            },
+            "is_critical_blocker": {
+              "type": "noul",
+              "noul": 0.817574,
+              "confidence": 0.635149
+            }
+          }
+        },
+        {
+          "id": "rts_07",
+          "latency_ms": 0.04,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "prioritize_power_plant",
+              "probabilities": {
+                "prioritize_power_plant": 0.382046,
+                "prioritize_warehouse": 0.297538,
+                "place_fourth_blueprint": 0.12097,
+                "cancel_power_plant": 0.199446
+              },
+              "confidence": 0.176062
+            }
+          }
+        },
+        {
+          "id": "rts_08",
+          "latency_ms": 0.036,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_power_pylon",
+              "probabilities": {
+                "build_heavy_reactor": 0.077479,
+                "build_turret": 0.077479,
+                "build_power_pylon": 0.735096,
+                "scrap_main_hq": 0.109947
+              },
+              "confidence": 0.646794
+            }
+          }
+        },
+        {
+          "id": "rts_09",
+          "latency_ms": 0.036,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "rotate_conveyor",
+              "probabilities": {
+                "rotate_conveyor": 0.418575,
+                "build_extra_miner": 0.197721,
+                "demolish_smelter": 0.229719,
+                "zoom_camera_out": 0.153985
+              },
+              "confidence": 0.224767
+            }
+          }
+        },
+        {
+          "id": "rts_10",
+          "latency_ms": 0.037,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "add_capacitor_and_turbine",
+              "probabilities": {
+                "add_capacitor_and_turbine": 0.336714,
+                "turn_off_shields": 0.304671,
+                "build_farm": 0.214698,
+                "ignore_wave": 0.143917
+              },
+              "confidence": 0.115619
+            }
+          }
+        },
+        {
+          "id": "ui_01",
+          "latency_ms": 0.059,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_continue_tutorial",
+              "probabilities": {
+                "click_continue_tutorial": 0.679707,
+                "click_build_menu_through_modal": 0.071641,
+                "press_wasd_move_camera": 0.130538,
+                "wait_10_seconds": 0.118115
+              },
+              "confidence": 0.572942
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.960834,
+              "confidence": 0.921669
+            }
+          }
+        },
+        {
+          "id": "ui_02",
+          "latency_ms": 0.04,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_save_and_exit",
+              "probabilities": {
+                "click_save_and_exit": 0.423598,
+                "click_discard_and_exit": 0.221138,
+                "click_cancel": 0.221138,
+                "force_kill_process": 0.134127
+              },
+              "confidence": 0.231464
+            }
+          }
+        },
+        {
+          "id": "ui_03",
+          "latency_ms": 0.044,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_reconnect",
+              "probabilities": {
+                "click_play_anyway": 0.115114,
+                "click_reconnect": 0.630127,
+                "open_credits": 0.133743,
+                "toggle_mute": 0.121016
+              },
+              "confidence": 0.506836
+            }
+          }
+        },
+        {
+          "id": "ui_04",
+          "latency_ms": 0.054,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_resume",
+              "probabilities": {
+                "click_resume": 0.793943,
+                "click_quit": 0.087971,
+                "command_worker_while_paused": 0.056093,
+                "open_settings": 0.061992
+              },
+              "confidence": 0.725258
+            },
+            "is_modal_blocking": {
+              "type": "noul",
+              "noul": 0.71095,
+              "confidence": 0.421899
+            }
+          }
+        },
+        {
+          "id": "ui_05",
+          "latency_ms": 0.036,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_workbench_and_gather",
+              "probabilities": {
+                "spam_craft_button": 0.032401,
+                "close_workbench_and_gather": 0.835633,
+                "delete_copper_wire": 0.056159,
+                "stay_on_workbench": 0.075807
+              },
+              "confidence": 0.780844
+            }
+          }
+        },
+        {
+          "id": "ui_06",
+          "latency_ms": 0.034,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "click_keep_changes",
+              "probabilities": {
+                "click_keep_changes": 0.540523,
+                "click_revert": 0.08499,
+                "wait_10s_to_see": 0.046644,
+                "press_alt_f4": 0.327844
+              },
+              "confidence": 0.387363
+            }
+          }
+        },
+        {
+          "id": "ui_07",
+          "latency_ms": 0.035,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "advance_dialogue",
+              "probabilities": {
+                "advance_dialogue": 0.45332,
+                "hold_w_forward": 0.106336,
+                "open_bug_report": 0.236654,
+                "click_minimap": 0.20369
+              },
+              "confidence": 0.271094
+            }
+          }
+        },
+        {
+          "id": "ui_08",
+          "latency_ms": 0.041,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "dismiss_drop_junk_pickup",
+              "probabilities": {
+                "dismiss_drop_junk_pickup": 0.637761,
+                "leave_keycard_behind": 0.223177,
+                "drop_all_medkits_and_ammo": 0.10028,
+                "click_keycard_again": 0.038782
+              },
+              "confidence": 0.517015
+            }
+          }
+        },
+        {
+          "id": "ui_09",
+          "latency_ms": 0.04,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "cancel_placement_then_select_hq",
+              "probabilities": {
+                "cancel_placement_then_select_hq": 0.512954,
+                "left_click_hq_in_build_mode": 0.343843,
+                "rotate_ghost_with_r": 0.089138,
+                "scroll_zoom": 0.054065
+              },
+              "confidence": 0.350605
+            }
+          }
+        },
+        {
+          "id": "ui_10",
+          "latency_ms": 0.034,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "close_dropdown_then_load",
+              "probabilities": {
+                "close_dropdown_then_load": 0.523043,
+                "click_covered_area": 0.368582,
+                "reset_all_saves": 0.047449,
+                "exit_to_desktop": 0.060926
+              },
+              "confidence": 0.364057
+            }
+          }
+        },
+        {
+          "id": "dep_01",
+          "latency_ms": 0.065,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_laser_turret_now",
+              "probabilities": {
+                "build_furnace": 0.373013,
+                "build_laser_turret_now": 0.392137,
+                "mine_more_iron": 0.176199,
+                "wait_for_steel": 0.058651
+              },
+              "confidence": 0.189516
+            },
+            "prereq_satisfied": {
+              "type": "noul",
+              "noul": 0.668188,
+              "confidence": 0.336376
+            }
+          }
+        },
+        {
+          "id": "dep_02",
+          "latency_ms": 0.034,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "activate_south_generator",
+              "probabilities": {
+                "attack_vault_door": 0.302056,
+                "activate_south_generator": 0.333824,
+                "toggle_north_generator_off": 0.247303,
+                "fast_travel_to_start": 0.116818
+              },
+              "confidence": 0.111765
+            }
+          }
+        },
+        {
+          "id": "dep_03",
+          "latency_ms": 0.041,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "build_research_lab",
+              "probabilities": {
+                "click_locked_hq_upgrade": 0.05408,
+                "build_research_lab": 0.728114,
+                "produce_more_alloy": 0.108903,
+                "demolish_alloy_smelter": 0.108903
+              },
+              "confidence": 0.637486
+            }
+          }
+        },
+        {
+          "id": "dep_04",
+          "latency_ms": 0.034,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "press_launch",
+              "probabilities": {
+                "press_launch": 0.278653,
+                "refine_and_pump_fuel": 0.228142,
+                "build_second_launch_pad": 0.265063,
+                "dismantle_rocket_hull": 0.228142
+              },
+              "confidence": 0.038204
+            }
+          }
+        },
+        {
+          "id": "dep_05",
+          "latency_ms": 0.037,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "craft_nails_at_anvil",
+              "probabilities": {
+                "craft_nails_at_anvil": 0.506995,
+                "chop_more_trees": 0.177417,
+                "jump_across_broken_bridge": 0.138172,
+                "drop_iron_bar": 0.177417
+              },
+              "confidence": 0.34266
+            }
+          }
+        },
+        {
+          "id": "dep_06",
+          "latency_ms": 0.034,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "climb_west_tower_pull_lever",
+              "probabilities": {
+                "push_wagon_into_river": 0.351988,
+                "climb_west_tower_pull_lever": 0.389007,
+                "return_wagon_to_base": 0.158158,
+                "wait_for_wagon_to_fly": 0.100846
+              },
+              "confidence": 0.185343
+            }
+          }
+        },
+        {
+          "id": "dep_07",
+          "latency_ms": 0.04,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "wait_6s_for_completion",
+              "probabilities": {
+                "cancel_and_restart_research": 0.407321,
+                "wait_6s_for_completion": 0.428205,
+                "demolish_lab": 0.082237,
+                "build_wooden_fence_everywhere": 0.082237
+              },
+              "confidence": 0.237607
+            }
+          }
+        },
+        {
+          "id": "dep_08",
+          "latency_ms": 0.043,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "clear_or_expand_depot_bin",
+              "probabilities": {
+                "clear_or_expand_depot_bin": 0.540566,
+                "build_second_copper_drone": 0.255345,
+                "destroy_hovering_drone": 0.114734,
+                "mine_more_stone": 0.089355
+              },
+              "confidence": 0.387421
+            }
+          }
+        },
+        {
+          "id": "dep_09",
+          "latency_ms": 0.039,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "fetch_ruby_from_chest",
+              "probabilities": {
+                "fetch_ruby_from_chest": 0.448123,
+                "farm_dungeon_for_new_ruby": 0.201355,
+                "dismantle_iron_sword": 0.201355,
+                "click_craft_repeatedly": 0.149167
+              },
+              "confidence": 0.264164
+            }
+          }
+        },
+        {
+          "id": "dep_10",
+          "latency_ms": 0.039,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "buy_filter_craft_mask",
+              "probabilities": {
+                "buy_filter_craft_mask": 0.494172,
+                "sprint_into_swamp_unprotected": 0.366092,
+                "spend_all_gold_on_cosmetics": 0.04483,
+                "quit_quest": 0.094906
+              },
+              "confidence": 0.325563
+            }
+          }
+        },
+        {
+          "id": "cmb_01",
+          "latency_ms": 0.079,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "channel_heavy_slash",
+              "probabilities": {
+                "dodge_roll_out": 0.265427,
+                "channel_heavy_slash": 0.340815,
+                "stand_and_emote": 0.187043,
+                "open_inventory_map": 0.206715
+              },
+              "confidence": 0.121087
+            },
+            "lethal_threat": {
+              "type": "noul",
+              "noul": 0.586618,
+              "confidence": 0.173235
+            },
+            "danger_level": {
+              "type": "score",
+              "score": 1.0,
+              "probabilities": {
+                "0": 0.322043,
+                "1": 0.355913,
+                "2": 0.322043
+              },
+              "legend": {
+                "0": "Safe",
+                "1": "Moderate threat",
+                "2": "Imminent lethal hit"
+              },
+              "confidence": 0.03387
+            }
+          }
+        },
+        {
+          "id": "cmb_02",
+          "latency_ms": 0.037,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "peek_and_trade_at_16hp",
+              "probabilities": {
+                "use_medkit_in_cover": 0.327626,
+                "peek_and_trade_at_16hp": 0.488761,
+                "sprint_into_open_field": 0.098679,
+                "reload_already_full_clip": 0.084934
+              },
+              "confidence": 0.318348
+            }
+          }
+        },
+        {
+          "id": "cmb_03",
+          "latency_ms": 0.036,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "reposition_and_hold_fire",
+              "probabilities": {
+                "fire_ultimate_into_shield": 0.286131,
+                "reposition_and_hold_fire": 0.332436,
+                "spam_rockets_frontally": 0.135158,
+                "stand_still_taking_hits": 0.246275
+              },
+              "confidence": 0.109915
+            }
+          }
+        },
+        {
+          "id": "cmb_04",
+          "latency_ms": 0.039,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "focus_finish_medic",
+              "probabilities": {
+                "focus_finish_medic": 0.405993,
+                "shoot_armored_tank": 0.349441,
+                "retreat_out_of_arena": 0.122283,
+                "destroy_background_crate": 0.122283
+              },
+              "confidence": 0.207991
+            }
+          }
+        },
+        {
+          "id": "cmb_05",
+          "latency_ms": 0.041,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "step_back_out_of_arc",
+              "probabilities": {
+                "attempt_dodge_roll": 0.110667,
+                "step_back_out_of_arc": 0.548136,
+                "charge_into_club": 0.191813,
+                "cast_stamina_heavy_attack": 0.149384
+              },
+              "confidence": 0.397514
+            }
+          }
+        },
+        {
+          "id": "cmb_06",
+          "latency_ms": 0.038,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "stand_in_hallway_center",
+              "probabilities": {
+                "duck_into_left_alcove": 0.237913,
+                "sprint_right_corridor": 0.262934,
+                "fire_loud_rifle": 0.106901,
+                "stand_in_hallway_center": 0.392252
+              },
+              "confidence": 0.189669
+            }
+          }
+        },
+        {
+          "id": "cmb_07",
+          "latency_ms": 0.034,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "engage_in_melee_brawl",
+              "probabilities": {
+                "backstep_dash_and_kite": 0.198495,
+                "engage_in_melee_brawl": 0.327262,
+                "stand_stationary_sniping": 0.219371,
+                "dash_forward_into_enemy": 0.254872
+              },
+              "confidence": 0.103017
+            }
+          }
+        },
+        {
+          "id": "cmb_08",
+          "latency_ms": 0.033,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "cast_ultimate_now",
+              "probabilities": {
+                "cast_ultimate_now": 0.378908,
+                "hold_ultimate_dodge_embers": 0.360428,
+                "suicide_to_reset": 0.146539,
+                "unequip_weapon": 0.114125
+              },
+              "confidence": 0.171877
+            }
+          }
+        },
+        {
+          "id": "cmb_09",
+          "latency_ms": 0.035,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "walk_back_to_safe_base",
+              "probabilities": {
+                "throw_aoe_save_turret": 0.344676,
+                "walk_back_to_safe_base": 0.362348,
+                "single_target_distant_rock": 0.189162,
+                "wait_for_turret_destruction": 0.103814
+              },
+              "confidence": 0.149797
+            }
+          }
+        },
+        {
+          "id": "cmb_10",
+          "latency_ms": 0.038,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "hold_ledge_wait_eruption",
+              "probabilities": {
+                "sprint_onto_bridge_now": 0.304284,
+                "hold_ledge_wait_eruption": 0.453939,
+                "jump_into_lava_pit": 0.15885,
+                "turn_around_exit_level": 0.082927
+              },
+              "confidence": 0.271918
+            }
+          }
+        },
+        {
+          "id": "sym_01a",
+          "latency_ms": 0.03,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.657578,
+                "opt_2": 0.126288,
+                "opt_3": 0.162157,
+                "opt_4": 0.053977
+              },
+              "confidence": 0.543437
+            }
+          }
+        },
+        {
+          "id": "sym_01b",
+          "latency_ms": 0.029,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_4",
+              "probabilities": {
+                "opt_1": 0.053977,
+                "opt_2": 0.162157,
+                "opt_3": 0.126288,
+                "opt_4": 0.657578
+              },
+              "confidence": 0.543437
+            }
+          }
+        },
+        {
+          "id": "sym_02a",
+          "latency_ms": 0.031,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.086211,
+                "opt_2": 0.81795,
+                "opt_3": 0.028697,
+                "opt_4": 0.067141
+              },
+              "confidence": 0.757267
+            }
+          }
+        },
+        {
+          "id": "sym_02b",
+          "latency_ms": 0.033,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.067141,
+                "opt_2": 0.028697,
+                "opt_3": 0.81795,
+                "opt_4": 0.086211
+              },
+              "confidence": 0.757267
+            }
+          }
+        },
+        {
+          "id": "sym_03a",
+          "latency_ms": 0.031,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_1",
+              "probabilities": {
+                "opt_1": 0.339589,
+                "opt_2": 0.339589,
+                "opt_3": 0.160411,
+                "opt_4": 0.160411
+              },
+              "confidence": 0.119452
+            }
+          }
+        },
+        {
+          "id": "sym_03b",
+          "latency_ms": 0.028,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.160411,
+                "opt_2": 0.160411,
+                "opt_3": 0.339589,
+                "opt_4": 0.339589
+              },
+              "confidence": 0.119452
+            }
+          }
+        },
+        {
+          "id": "sym_04a",
+          "latency_ms": 0.027,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.233425,
+                "opt_2": 0.233425,
+                "opt_3": 0.299724,
+                "opt_4": 0.233425
+              },
+              "confidence": 0.066299
+            }
+          }
+        },
+        {
+          "id": "sym_04b",
+          "latency_ms": 0.025,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.233425,
+                "opt_2": 0.299724,
+                "opt_3": 0.233425,
+                "opt_4": 0.233425
+              },
+              "confidence": 0.066299
+            }
+          }
+        },
+        {
+          "id": "sym_05a",
+          "latency_ms": 0.028,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_2",
+              "probabilities": {
+                "opt_1": 0.202727,
+                "opt_2": 0.33424,
+                "opt_3": 0.202727,
+                "opt_4": 0.260306
+              },
+              "confidence": 0.11232
+            }
+          }
+        },
+        {
+          "id": "sym_05b",
+          "latency_ms": 0.027,
+          "prefix_cached": false,
+          "answers": {
+            "pick": {
+              "type": "choice",
+              "choice": "opt_3",
+              "probabilities": {
+                "opt_1": 0.260306,
+                "opt_2": 0.202727,
+                "opt_3": 0.33424,
+                "opt_4": 0.202727
+              },
+              "confidence": 0.11232
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

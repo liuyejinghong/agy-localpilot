@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["main.mjs"],
+  "restart_policy": "always",
+  "display_name": "Agy LocalPilot",
+  "description": "Real-time playtest dashboard for Agy LocalPilot: 3-tier engine & 30% preflight bar, live run progress, 4-category deduplicated issue feed, and Unity telemetry sparklines.",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "Agy LocalPilot",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Agy LocalPilot"
+      }
+    ]
+  }
+}

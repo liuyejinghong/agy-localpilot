@@ -1,0 +1,22 @@
+{
+  "name": "agy-localpilot",
+  "displayName": "Agy LocalPilot",
+  "version": "0.1.0",
+  "description": "Zero-idle-overhead game playtesting pilot for Antigravity: 3-tier SystemOne decision engine with 30% developer-machine preflight, Colab GPU tunnel management, deduplicated 4-category issue feed, and real-time Unity telemetry sparklines.",
+  "logo": "assets/logo.svg",
+  "license": "MIT",
+  "author": {
+    "name": "liuyejinghong",
+    "url": "https://github.com/liuyejinghong"
+  },
+  "homepage": "https://github.com/liuyejinghong/agy-localpilot",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/liuyejinghong/agy-localpilot"
+  },
+  "suggestedPrompts": [
+    "Open Agy LocalPilot to check 30% machine preflight and select a decision tier",
+    "Run agy-localpilot doctor to inspect local RAM, Colab OAuth, and decision engine readiness",
+    "Run a live Unity playtest probe with Agy LocalPilot and inspect deduplicated issues and FPS telemetry"
+  ]
+}
