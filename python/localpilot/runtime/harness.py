@@ -82,6 +82,7 @@ class Harness:
     project: str = ""
     progress_key: Callable[[dict[str, Any]], Any] | None = None
     prefer_utility: bool = False
+    fail_on_blocker: bool = False
 
     def __post_init__(self) -> None:
         if not self.steps and self.options:

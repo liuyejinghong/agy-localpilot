@@ -44,6 +44,11 @@ namespace LocalPilot.Bridge
             public float Nh;
             public float Px;
             public float Py;
+            public float MinX;
+            public float MinY;
+            public float MaxX;
+            public float MaxY;
+            public bool IsMasked;
             public string ExtraValue;
             public GameObject? UguiObject;
             public VisualElement? UitkElement;
@@ -100,7 +105,7 @@ namespace LocalPilot.Bridge
             summary = string.Empty;
 
             string action = args.GetString("action", "click").ToLowerInvariant();
-            string mode = args.GetString("mode", "semantic").ToLowerInvariant();
+            string mode = args.GetString("mode", "pointer").ToLowerInvariant();
 
             var elements = CollectElements(includeOffscreen: true, maxElements: 512);
             if (!TryFindTarget(elements, args, out UiElementInfo target))
@@ -109,8 +114,51 @@ namespace LocalPilot.Bridge
                 return false;
             }
 
-            if (mode == "pointer" || action == "pointer_click" || action == "hover")
+            if (mode != "semantic" || action == "pointer_click" || action == "hover")
             {
+                if (action != "hover" && !target.Interactable)
+                {
+                    error = "UI target '" + target.Name + "' is not interactable.";
+                    return false;
+                }
+
+                bool allowOffscreen = args.GetBool("allowOffscreen", false);
+                if (!allowOffscreen && (target.Nx < 0f || target.Nx > 1f || target.Ny < 0f || target.Ny > 1f))
+                {
+                    error = "UI target '" + target.Name + "' is off-screen (nx=" + target.Nx.ToString("F3") + ", ny=" + target.Ny.ToString("F3") + ").";
+                    return false;
+                }
+
+#if LOCALPILOT_UGUI
+                if (target.System == "ugui" && target.UguiObject != null && EventSystem.current != null && !args.GetBool("skipRaycastCheck", false))
+                {
+                    var rayHits = new List<RaycastResult>(8);
+                    var ped = new PointerEventData(EventSystem.current)
+                    {
+                        position = new Vector2(target.Px, target.Py)
+                    };
+                    EventSystem.current.RaycastAll(ped, rayHits);
+                    if (rayHits.Count == 0)
+                    {
+                        error = "UI target '" + target.Name + "' received no GraphicRaycaster hit at (" +
+                                target.Px.ToString("F1") + ", " + target.Py.ToString("F1") + ") (masked or raycastTarget disabled).";
+                        return false;
+                    }
+                    GameObject topHit = rayHits[0].gameObject;
+                    GameObject? clickHandler = ExecuteEvents.GetEventHandler<IPointerClickHandler>(topHit);
+                    bool hitMatches = topHit == target.UguiObject
+                        || topHit.transform.IsChildOf(target.UguiObject.transform)
+                        || clickHandler == target.UguiObject;
+                    if (!hitMatches)
+                    {
+                        error = "UI target '" + target.Name + "' at (" +
+                                target.Px.ToString("F1") + ", " + target.Py.ToString("F1") +
+                                ") is occluded by '" + BuildHierarchyPath(topHit.transform) + "'.";
+                        return false;
+                    }
+                }
+#endif
+
                 if (action == "hover")
                 {
                     var moveArgs = new Dictionary<string, JsonNode>
@@ -126,7 +174,9 @@ namespace LocalPilot.Bridge
                 else
                 {
                     string btn = args.GetString("button", "left");
-                    bool ok = hands.ClickNormalizedPoint(target.Nx, target.Ny, btn);
+                    float holdSec = args.GetFloat("holdSec", args.GetFloat("duration", 0.05f));
+                    ushort clickCount = action == "double_click" ? (ushort)2 : (ushort)1;
+                    bool ok = hands.ClickNormalizedPoint(target.Nx, target.Ny, btn, holdSec, clickCount);
                     if (!ok) error = "Virtual mouse unavailable for pointer click.";
                     summary = "pointer_click:" + target.Name;
                     return ok;
@@ -336,6 +386,8 @@ namespace LocalPilot.Bridge
                         Visible = true,
                         Nx = r.Nx, Ny = r.Ny, Nw = r.Nw, Nh = r.Nh,
                         Px = r.Px, Py = r.Py,
+                        MinX = r.MinX, MinY = r.MinY, MaxX = r.MaxX, MaxY = r.MaxY,
+                        IsMasked = HasMaskAncestor(go),
                         ExtraValue = extra,
                         UguiObject = go
                     });
@@ -364,6 +416,8 @@ namespace LocalPilot.Bridge
                         Visible = true,
                         Nx = r.Nx, Ny = r.Ny, Nw = r.Nw, Nh = r.Nh,
                         Px = r.Px, Py = r.Py,
+                        MinX = r.MinX, MinY = r.MinY, MaxX = r.MaxX, MaxY = r.MaxY,
+                        IsMasked = HasMaskAncestor(go),
                         ExtraValue = string.Empty,
                         UguiObject = go
                     });
@@ -392,6 +446,8 @@ namespace LocalPilot.Bridge
                         Visible = true,
                         Nx = r.Nx, Ny = r.Ny, Nw = r.Nw, Nh = r.Nh,
                         Px = r.Px, Py = r.Py,
+                        MinX = r.MinX, MinY = r.MinY, MaxX = r.MaxX, MaxY = r.MaxY,
+                        IsMasked = HasMaskAncestor(go),
                         ExtraValue = string.Empty,
                         UguiObject = go
                     });
@@ -402,6 +458,7 @@ namespace LocalPilot.Bridge
         private struct ScreenBounds
         {
             public float Nx, Ny, Nw, Nh, Px, Py;
+            public float MinX, MinY, MaxX, MaxY;
         }
 
         private bool TryComputeRect(RectTransform? rt, UnityEngine.Camera? cam, float sw, float sh, bool includeOffscreen, out ScreenBounds bounds)
@@ -432,11 +489,29 @@ namespace LocalPilot.Bridge
             float cy = (minY + maxY) * 0.5f;
             bounds.Px = cx;
             bounds.Py = cy;
+            bounds.MinX = minX;
+            bounds.MinY = minY;
+            bounds.MaxX = maxX;
+            bounds.MaxY = maxY;
             bounds.Nx = cx / sw;
             bounds.Ny = 1f - (cy / sh); // top-left normalized [0,1]
             bounds.Nw = w / sw;
             bounds.Nh = h / sh;
             return true;
+        }
+
+        private static bool HasMaskAncestor(GameObject go)
+        {
+            Transform? t = go.transform.parent;
+            while (t != null)
+            {
+                if (t.TryGetComponent<RectMask2D>(out var rm) && rm.enabled)
+                    return true;
+                if (t.TryGetComponent<Mask>(out var m) && m.enabled)
+                    return true;
+                t = t.parent;
+            }
+            return false;
         }
 
         private static bool IsCanvasGroupVisible(GameObject go)
@@ -1026,6 +1101,303 @@ namespace LocalPilot.Bridge
                 catch { }
             }
             w.EndObject();
+        }
+
+        private static readonly string[] DefaultForbiddenTokens =
+        {
+            "pplx_mlx", "DustStorm", "Deficit", "[OK]", "NullReference", "Undefined", "TODO", "FIXME", "{0}", "{1}"
+        };
+
+        public void WriteUiAudit(BridgeJsonWriter w, JsonNode args)
+        {
+            int sw = Math.Max(1, Screen.width);
+            int sh = Math.Max(1, Screen.height);
+            int maxPerCat = Mathf.Clamp(args.GetInt("maxPerCategory", 32), 1, 128);
+            var elements = CollectElements(includeOffscreen: true, maxElements: 512);
+
+            var forbidden = new List<string>(DefaultForbiddenTokens);
+            if (args.TryGet("forbiddenTokens", out var ftNode) && ftNode.IsArray && ftNode.ArrayValue != null)
+            {
+                for (int i = 0; i < ftNode.ArrayValue.Count; i++)
+                {
+                    string? tok = ftNode.ArrayValue[i].StringValue;
+                    if (!string.IsNullOrEmpty(tok) && !forbidden.Contains(tok!))
+                        forbidden.Add(tok!);
+                }
+            }
+
+            var outOfBounds = new List<(string name, string path, float minX, float minY, float maxX, float maxY)>();
+            var truncatedText = new List<(string name, string path, string text)>();
+            var overlaps = new List<(string a, string b, float ratio)>();
+            var textHygiene = new List<(string name, string path, string text, string token)>();
+
+            // 1. Out-of-bounds & Text Hygiene
+            for (int i = 0; i < elements.Count; i++)
+            {
+                UiElementInfo el = elements[i];
+                if (!el.IsMasked && outOfBounds.Count < maxPerCat)
+                {
+                    if (el.MinX < -2f || el.MinY < -2f || el.MaxX > sw + 2f || el.MaxY > sh + 2f)
+                        outOfBounds.Add((el.Name, el.Path, el.MinX, el.MinY, el.MaxX, el.MaxY));
+                }
+
+                if (!string.IsNullOrEmpty(el.Text) && textHygiene.Count < maxPerCat)
+                {
+                    for (int f = 0; f < forbidden.Count; f++)
+                    {
+                        string tok = forbidden[f];
+                        if (el.Text.IndexOf(tok, StringComparison.Ordinal) >= 0)
+                        {
+                            textHygiene.Add((el.Name, el.Path, TrimText(el.Text, 120), tok));
+                            break;
+                        }
+                    }
+                }
+            }
+
+#if LOCALPILOT_UGUI
+            // 2. TMP_Text truncation check
+#if UNITY_6000_4_OR_NEWER
+            var allTmps = UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude);
+#else
+            var allTmps = UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+#endif
+            for (int i = 0; i < allTmps.Length && truncatedText.Count < maxPerCat; i++)
+            {
+                TMP_Text txt = allTmps[i];
+                if (txt == null || !txt.isActiveAndEnabled || string.IsNullOrWhiteSpace(txt.text)) continue;
+                if (!IsCanvasGroupVisible(txt.gameObject)) continue;
+                bool trunc = txt.isTextTruncated;
+#if UNITY_6000_0_OR_NEWER
+                bool noWrap = txt.textWrappingMode == TextWrappingModes.NoWrap;
+#else
+                bool noWrap = !txt.enableWordWrapping;
+#endif
+                if (!trunc && txt.overflowMode == TextOverflowModes.Overflow && noWrap)
+                {
+                    float rectW = txt.rectTransform != null ? txt.rectTransform.rect.width : 0f;
+                    if (rectW > 4f && txt.preferredWidth > rectW + 4f)
+                        trunc = true;
+                }
+                if (trunc)
+                    truncatedText.Add((txt.gameObject.name, BuildHierarchyPath(txt.transform), TrimText(txt.text, 120)));
+            }
+#endif
+
+            // 3. Pairwise screen-rect overlap check for unmasked on-screen elements
+            for (int i = 0; i < elements.Count && overlaps.Count < maxPerCat; i++)
+            {
+                UiElementInfo a = elements[i];
+                if (a.IsMasked || a.UguiObject == null) continue;
+                float aW = a.MaxX - a.MinX;
+                float aH = a.MaxY - a.MinY;
+                if (aW < 6f || aH < 6f) continue;
+
+                for (int j = i + 1; j < elements.Count && overlaps.Count < maxPerCat; j++)
+                {
+                    UiElementInfo b = elements[j];
+                    if (b.IsMasked || b.UguiObject == null) continue;
+                    if (a.UguiObject == b.UguiObject) continue;
+                    if (a.UguiObject.transform.IsChildOf(b.UguiObject.transform) ||
+                        b.UguiObject.transform.IsChildOf(a.UguiObject.transform))
+                        continue;
+
+                    float ix1 = Math.Max(a.MinX, b.MinX);
+                    float iy1 = Math.Max(a.MinY, b.MinY);
+                    float ix2 = Math.Min(a.MaxX, b.MaxX);
+                    float iy2 = Math.Min(a.MaxY, b.MaxY);
+                    float iw = ix2 - ix1;
+                    float ih = iy2 - iy1;
+                    if (iw < 6f || ih < 6f) continue;
+
+                    float areaI = iw * ih;
+                    float areaA = aW * aH;
+                    float areaB = Math.Max(1f, (b.MaxX - b.MinX) * (b.MaxY - b.MinY));
+                    float ratio = areaI / Math.Min(areaA, areaB);
+                    if (ratio >= 0.15f)
+                        overlaps.Add((a.Name, b.Name, ratio));
+                }
+            }
+
+            int total = outOfBounds.Count + truncatedText.Count + overlaps.Count + textHygiene.Count;
+            w.BeginObject();
+            w.WriteKeyInt("screenWidth", sw, false);
+            w.WriteKeyInt("screenHeight", sh, true);
+            w.WriteKeyInt("elementCount", elements.Count, true);
+            w.WriteKeyInt("totalViolations", total, true);
+
+            w.Comma();
+            w.WriteKey("outOfBounds");
+            w.BeginArray();
+            for (int i = 0; i < outOfBounds.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = outOfBounds[i];
+                w.BeginObject();
+                w.WriteKeyString("name", item.name, false);
+                w.WriteKeyString("path", item.path, true);
+                w.WriteKeyNumber("minX", item.minX, true, 1);
+                w.WriteKeyNumber("minY", item.minY, true, 1);
+                w.WriteKeyNumber("maxX", item.maxX, true, 1);
+                w.WriteKeyNumber("maxY", item.maxY, true, 1);
+                w.EndObject();
+            }
+            w.EndArray();
+
+            w.Comma();
+            w.WriteKey("truncatedText");
+            w.BeginArray();
+            for (int i = 0; i < truncatedText.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = truncatedText[i];
+                w.BeginObject();
+                w.WriteKeyString("name", item.name, false);
+                w.WriteKeyString("path", item.path, true);
+                w.WriteKeyString("text", item.text, true);
+                w.EndObject();
+            }
+            w.EndArray();
+
+            w.Comma();
+            w.WriteKey("overlaps");
+            w.BeginArray();
+            for (int i = 0; i < overlaps.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = overlaps[i];
+                w.BeginObject();
+                w.WriteKeyString("a", item.a, false);
+                w.WriteKeyString("b", item.b, true);
+                w.WriteKeyNumber("ratio", item.ratio, true, 3);
+                w.EndObject();
+            }
+            w.EndArray();
+
+            w.Comma();
+            w.WriteKey("textHygiene");
+            w.BeginArray();
+            for (int i = 0; i < textHygiene.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = textHygiene[i];
+                w.BeginObject();
+                w.WriteKeyString("name", item.name, false);
+                w.WriteKeyString("path", item.path, true);
+                w.WriteKeyString("text", item.text, true);
+                w.WriteKeyString("token", item.token, true);
+                w.EndObject();
+            }
+            w.EndArray();
+            w.EndObject();
+        }
+
+        public void WriteBoundsAudit(BridgeJsonWriter w, JsonNode args)
+        {
+            float marginM = args.GetFloat("marginM", 0.05f);
+            int maxObjects = Mathf.Clamp(args.GetInt("maxObjects", 128), 1, 512);
+            var filters = new List<string>();
+            if (args.TryGet("nameContains", out var nc) && nc.IsArray && nc.ArrayValue != null)
+            {
+                for (int i = 0; i < nc.ArrayValue.Count; i++)
+                {
+                    string? s = nc.ArrayValue[i].StringValue;
+                    if (!string.IsNullOrEmpty(s)) filters.Add(s!);
+                }
+            }
+
+            var byRoot = new Dictionary<GameObject, Bounds>();
+#if UNITY_6000_4_OR_NEWER
+            var renderers = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude);
+#else
+            var renderers = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+#endif
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                GameObject? matched = FindMatchedAncestor(r.transform, filters);
+                if (matched == null) continue;
+                if (byRoot.TryGetValue(matched, out Bounds existing))
+                {
+                    existing.Encapsulate(r.bounds);
+                    byRoot[matched] = existing;
+                }
+                else if (byRoot.Count < maxObjects)
+                {
+                    byRoot[matched] = r.bounds;
+                }
+            }
+
+            var objs = new List<(string name, float x, float z, float radius)>(byRoot.Count);
+            foreach (var kv in byRoot)
+            {
+                Bounds b = kv.Value;
+                float radius = 0.5f * Math.Max(b.size.x, b.size.z);
+                if (radius < 0.05f) continue;
+                objs.Add((kv.Key.name, b.center.x, b.center.z, radius));
+            }
+
+            float minClearance = float.MaxValue;
+            var violations = new List<(string a, string b, float dist, float sumR, float clearance)>();
+            for (int i = 0; i < objs.Count; i++)
+            {
+                for (int j = i + 1; j < objs.Count; j++)
+                {
+                    float dx = objs[i].x - objs[j].x;
+                    float dz = objs[i].z - objs[j].z;
+                    float dist = (float)Math.Sqrt(dx * dx + dz * dz);
+                    float sumR = objs[i].radius + objs[j].radius;
+                    float clearance = dist - sumR;
+                    if (clearance < minClearance) minClearance = clearance;
+                    if (dist < (sumR - marginM) && violations.Count < 64)
+                        violations.Add((objs[i].name, objs[j].name, dist, sumR, clearance));
+                }
+            }
+
+            w.BeginObject();
+            w.WriteKeyInt("objectCount", objs.Count, false);
+            w.WriteKeyNumber("minClearanceM", minClearance == float.MaxValue ? 0f : minClearance, true, 3);
+            w.WriteKeyInt("violationCount", violations.Count, true);
+            w.Comma();
+            w.WriteKey("violations");
+            w.BeginArray();
+            for (int i = 0; i < violations.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var v = violations[i];
+                w.BeginObject();
+                w.WriteKeyString("a", v.a, false);
+                w.WriteKeyString("b", v.b, true);
+                w.WriteKeyNumber("distM", v.dist, true, 3);
+                w.WriteKeyNumber("sumRadiusM", v.sumR, true, 3);
+                w.WriteKeyNumber("clearanceM", v.clearance, true, 3);
+                w.EndObject();
+            }
+            w.EndArray();
+            w.EndObject();
+        }
+
+        private static GameObject? FindMatchedAncestor(Transform t, List<string> filters)
+        {
+            if (filters.Count == 0)
+                return t.root != null ? t.root.gameObject : t.gameObject;
+            GameObject? highest = null;
+            Transform? cur = t;
+            while (cur != null)
+            {
+                string n = cur.name;
+                for (int i = 0; i < filters.Count; i++)
+                {
+                    if (n.IndexOf(filters[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        highest = cur.gameObject;
+                        break;
+                    }
+                }
+                cur = cur.parent;
+            }
+            return highest;
         }
     }
 }

@@ -33,6 +33,18 @@ namespace LocalPilot.Bridge
         public float EnqueuedTime;
     }
 
+    internal struct PendingHdCaptureRequest
+    {
+        public BridgeClientSession Client;
+        public int RequestId;
+        public bool FullRes;
+        public int MaxWidth;
+        public int MaxHeight;
+        public int Quality;
+        public string Format;
+        public float EnqueuedTime;
+    }
+
     /// <summary>
     /// Zero-GC EndOfFrame GPU downsample + AsyncGPUReadback double-buffered NativeArray pool
     /// + background worker-thread JPEG encoder into a 60-frame ring buffer.
@@ -62,12 +74,16 @@ namespace LocalPilot.Bridge
         private readonly AutoResetEvent _encodeSignal = new AutoResetEvent(false);
         private readonly WaitForEndOfFrame _waitForEndOfFrame = new WaitForEndOfFrame();
         private readonly List<PendingCaptureRequest> _pendingRequests = new List<PendingCaptureRequest>(4);
+        private readonly List<PendingHdCaptureRequest> _pendingHdRequests = new List<PendingHdCaptureRequest>(4);
         private readonly BridgeJsonWriter _respWriter = new BridgeJsonWriter(256);
 
         private RenderTexture? _fullResRt;
         private RenderTexture? _downsampleRt;
+        private RenderTexture? _hdRt;
         private int _fullW;
         private int _fullH;
+        private int _hdW;
+        private int _hdH;
 
         private Thread? _encoderThread;
         private Coroutine? _coroutine;
@@ -76,6 +92,7 @@ namespace LocalPilot.Bridge
         private volatile bool _running;
         private volatile bool _recording;
         private volatile bool _captureRequested;
+        private volatile bool _hdCaptureRequested;
         private volatile int _jpegQuality = 75;
         private volatile int _latestSeq;
         private int _ringHead;
@@ -148,8 +165,35 @@ namespace LocalPilot.Bridge
             _captureRequested = true;
         }
 
-        public void EnqueueCaptureRequest(BridgeClientSession client, int requestId, bool fresh, int requestedSeq, int quality)
+        public void EnqueueCaptureRequest(
+            BridgeClientSession client,
+            int requestId,
+            bool fresh,
+            int requestedSeq,
+            int quality,
+            bool fullRes = false,
+            int maxWidth = 0,
+            int maxHeight = 0,
+            string format = "jpeg")
         {
+            string fmt = string.Equals(format, "png", StringComparison.OrdinalIgnoreCase) ? "png" : "jpeg";
+            if (fullRes || maxWidth > 0 || maxHeight > 0 || fmt == "png")
+            {
+                _pendingHdRequests.Add(new PendingHdCaptureRequest
+                {
+                    Client = client,
+                    RequestId = requestId,
+                    FullRes = fullRes,
+                    MaxWidth = maxWidth,
+                    MaxHeight = maxHeight,
+                    Quality = Mathf.Clamp(quality > 0 ? quality : 88, 10, 100),
+                    Format = fmt,
+                    EnqueuedTime = Time.unscaledTime
+                });
+                _hdCaptureRequested = true;
+                return;
+            }
+
             if (quality >= 10 && quality <= 100)
                 _jpegQuality = quality;
 
@@ -434,15 +478,25 @@ namespace LocalPilot.Bridge
                 if (!_running) yield break;
 
                 bool doCapture = _captureRequested;
+                bool doHd = _hdCaptureRequested && _pendingHdRequests.Count > 0;
                 float now = Time.unscaledTime;
                 if (!doCapture && _recording && (now - _lastCaptureTime) >= _recordIntervalSec)
                     doCapture = true;
 
-                if (!doCapture) continue;
+                if (!doCapture && !doHd) continue;
 
-                _captureRequested = false;
-                _lastCaptureTime = now;
-                CaptureFrameZeroGc(now, Time.frameCount);
+                if (doCapture)
+                {
+                    _captureRequested = false;
+                    _lastCaptureTime = now;
+                    CaptureFrameZeroGc(now, Time.frameCount);
+                }
+
+                if (doHd)
+                {
+                    _hdCaptureRequested = false;
+                    CapturePendingHdRequests(now, Time.frameCount);
+                }
             }
         }
 
@@ -572,6 +626,163 @@ namespace LocalPilot.Bridge
             }
         }
 
+        private void CapturePendingHdRequests(float gameTime, int frameCount)
+        {
+            if (_pendingHdRequests.Count == 0) return;
+            int sw = Screen.width;
+            int sh = Screen.height;
+            if (sw <= 0 || sh <= 0)
+            {
+                for (int i = 0; i < _pendingHdRequests.Count; i++)
+                    SendCaptureError(_pendingHdRequests[i].Client, _pendingHdRequests[i].RequestId, gameTime, frameCount, "Invalid screen dimensions.");
+                _pendingHdRequests.Clear();
+                return;
+            }
+
+            var batch = new List<PendingHdCaptureRequest>(_pendingHdRequests);
+            _pendingHdRequests.Clear();
+
+            try
+            {
+                EnsureFullResRt(sw, sh);
+                ScreenCapture.CaptureScreenshotIntoRenderTexture(_fullResRt);
+            }
+            catch (Exception ex)
+            {
+                for (int i = 0; i < batch.Count; i++)
+                    SendCaptureError(batch[i].Client, batch[i].RequestId, gameTime, frameCount, "HD capture failed: " + ex.Message);
+                return;
+            }
+
+            for (int i = 0; i < batch.Count; i++)
+            {
+                PendingHdCaptureRequest req = batch[i];
+                if (req.Client.IsClosed) continue;
+
+                ComputeTargetSize(sw, sh, req.FullRes, req.MaxWidth, req.MaxHeight, out int tw, out int th);
+                try
+                {
+                    EnsureHdRt(tw, th);
+                    if (SystemInfo.graphicsUVStartsAtTop)
+                        Graphics.Blit(_fullResRt, _hdRt, new Vector2(1f, -1f), new Vector2(0f, 1f));
+                    else
+                        Graphics.Blit(_fullResRt, _hdRt);
+
+                    int capW = tw;
+                    int capH = th;
+                    AsyncGPUReadback.Request(_hdRt, 0, GraphicsFormat.R8G8B8A8_UNorm, readback =>
+                    {
+                        if (!_running || req.Client.IsClosed) return;
+                        if (readback.hasError)
+                        {
+                            SendCaptureError(req.Client, req.RequestId, gameTime, frameCount, "HD GPU readback failed.");
+                            return;
+                        }
+                        NativeArray<byte> raw = readback.GetData<byte>();
+                        if (!raw.IsCreated || raw.Length <= 0)
+                        {
+                            SendCaptureError(req.Client, req.RequestId, gameTime, frameCount, "HD GPU readback empty.");
+                            return;
+                        }
+                        var copy = new NativeArray<byte>(raw.Length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                        NativeArray<byte>.Copy(raw, copy, raw.Length);
+                        ThreadPool.QueueUserWorkItem(_ =>
+                        {
+                            try
+                            {
+                                NativeArray<byte> encoded = req.Format == "png"
+                                    ? ImageConversion.EncodeNativeArrayToPNG(copy, GraphicsFormat.R8G8B8A8_UNorm, (uint)capW, (uint)capH, 0u)
+                                    : ImageConversion.EncodeNativeArrayToJPG(copy, GraphicsFormat.R8G8B8A8_UNorm, (uint)capW, (uint)capH, 0u, req.Quality);
+                                try
+                                {
+                                    int len = encoded.Length;
+                                    byte[] outBytes = new byte[len];
+                                    if (len > 0) NativeArray<byte>.Copy(encoded, 0, outBytes, 0, len);
+
+                                    var w = new BridgeJsonWriter(256);
+                                    w.BeginObject();
+                                    w.WriteKeyInt("id", req.RequestId, false);
+                                    w.WriteKeyBool("ok", true, true);
+                                    w.WriteKeyNumber("t", gameTime, true, 3);
+                                    w.WriteKeyInt("frame", frameCount, true);
+                                    w.Comma();
+                                    w.WriteKey("data");
+                                    w.BeginObject();
+                                    w.WriteKeyInt("width", capW, false);
+                                    w.WriteKeyInt("height", capH, true);
+                                    w.WriteKeyString("format", req.Format, true);
+                                    w.WriteKeyInt("seq", _latestSeq, true);
+                                    w.WriteKeyInt("bytes", len, true);
+                                    w.WriteKeyBool("hd", true, true);
+                                    w.EndObject();
+                                    w.EndObject();
+                                    byte[] jsonBytes = w.ToUtf8Bytes();
+                                    req.Client.EnqueueFrame(jsonBytes, jsonBytes.Length, outBytes, 0, len);
+                                }
+                                finally
+                                {
+                                    if (encoded.IsCreated) encoded.Dispose();
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                var w = new BridgeJsonWriter(256);
+                                w.BeginObject();
+                                w.WriteKeyInt("id", req.RequestId, false);
+                                w.WriteKeyBool("ok", false, true);
+                                w.WriteKeyNumber("t", gameTime, true, 3);
+                                w.WriteKeyInt("frame", frameCount, true);
+                                w.WriteKeyString("error", "HD encode failed: " + ex.Message, true);
+                                w.EndObject();
+                                byte[] jsonBytes = w.ToUtf8Bytes();
+                                req.Client.EnqueueFrame(jsonBytes, jsonBytes.Length, null, 0, 0);
+                            }
+                            finally
+                            {
+                                if (copy.IsCreated) copy.Dispose();
+                            }
+                        });
+                    });
+                }
+                catch (Exception ex)
+                {
+                    SendCaptureError(req.Client, req.RequestId, gameTime, frameCount, "HD blit failed: " + ex.Message);
+                }
+            }
+        }
+
+        private static void ComputeTargetSize(int sw, int sh, bool fullRes, int maxWidth, int maxHeight, out int tw, out int th)
+        {
+            if (fullRes && maxWidth <= 0 && maxHeight <= 0)
+            {
+                tw = Math.Max(64, sw);
+                th = Math.Max(64, sh);
+                return;
+            }
+            int limW = maxWidth > 0 ? maxWidth : 1920;
+            int limH = maxHeight > 0 ? maxHeight : 1080;
+            float scale = Math.Min(1f, Math.Min((float)limW / sw, (float)limH / sh));
+            tw = Math.Max(64, ((int)Math.Round(sw * scale)) & ~1);
+            th = Math.Max(64, ((int)Math.Round(sh * scale)) & ~1);
+        }
+
+        private void EnsureHdRt(int w, int h)
+        {
+            if (_hdRt != null && _hdW == w && _hdH == h && _hdRt.IsCreated())
+                return;
+            ReleaseRt(ref _hdRt);
+            var desc = new RenderTextureDescriptor(w, h, GraphicsFormat.R8G8B8A8_UNorm, 0)
+            {
+                msaaSamples = 1,
+                useMipMap = false,
+                autoGenerateMips = false
+            };
+            _hdRt = new RenderTexture(desc) { name = "LocalPilot_HdCapture" };
+            _hdRt.Create();
+            _hdW = w;
+            _hdH = h;
+        }
+
         private void EnsureFullResRt(int sw, int sh)
         {
             if (_fullResRt != null && _fullW == sw && _fullH == sh && _fullResRt.IsCreated())
@@ -653,9 +864,11 @@ namespace LocalPilot.Bridge
 
             ReleaseRt(ref _fullResRt);
             ReleaseRt(ref _downsampleRt);
+            ReleaseRt(ref _hdRt);
 
             try { _encodeSignal.Dispose(); } catch { }
             _pendingRequests.Clear();
+            _pendingHdRequests.Clear();
         }
     }
 }

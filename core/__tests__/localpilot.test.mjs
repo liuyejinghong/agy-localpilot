@@ -460,3 +460,14 @@ test('Sidecar dashboard serves /, /api/state (ETag), /api/tier, and /api/frame',
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CLI play --help delegates cleanly to Python play_cli', () => {
+  const cliPath = join(PLUGIN_ROOT, 'bin', 'agy-localpilot.mjs');
+  const out = execFileSync(process.execPath, [cliPath, 'play', '--help'], {
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+  assert.match(out, /agy-localpilot play/);
+  assert.match(out, /look/);
+  assert.match(out, /audit/);
+});

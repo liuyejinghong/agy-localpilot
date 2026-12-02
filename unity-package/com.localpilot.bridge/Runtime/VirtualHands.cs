@@ -27,7 +27,8 @@ namespace LocalPilot.Bridge
             MouseButtonRelease = 2,
             MouseDrag = 3,
             ScrollClear = 4,
-            DeltaClear = 5
+            DeltaClear = 5,
+            MouseButtonPress = 6
         }
 
         private struct ScheduledAction
@@ -36,6 +37,7 @@ namespace LocalPilot.Bridge
             public float RemainingSec;
             public float DurationSec;
             public int KeyOrButton;
+            public ushort ClickCount;
             public Vector2 StartPos;
             public Vector2 EndPos;
         }
@@ -53,6 +55,9 @@ namespace LocalPilot.Bridge
         private GamepadState _gamepadState;
         private Vector2 _lastPointerPos;
         private bool _hasPointerPos;
+        private bool _backgroundInputOverridden;
+        private InputSettings.BackgroundBehavior _savedBackgroundBehavior;
+        private bool _savedRunInBackground;
 
         private static readonly Dictionary<string, Key> KeyAliases = BuildKeyMap();
 #endif
@@ -67,6 +72,9 @@ namespace LocalPilot.Bridge
 #if LOCALPILOT_INPUT_SYSTEM
             bool mouseDirty = false;
             bool keyDirty = false;
+            int pendingReleaseBtn = -1;
+            float pendingReleaseDur = 0f;
+            Vector2 pendingReleasePos = Vector2.zero;
 
             for (int i = 0; i < MaxScheduledActions; i++)
             {
@@ -97,6 +105,19 @@ namespace LocalPilot.Bridge
                         _keyboardState.Set((Key)_schedules[i].KeyOrButton, false);
                         keyDirty = true;
                     }
+                    else if (kind == ScheduledKind.MouseButtonPress)
+                    {
+                        _lastPointerPos = _schedules[i].StartPos;
+                        _hasPointerPos = true;
+                        _mouseState.position = _schedules[i].StartPos;
+                        _mouseState.delta = Vector2.zero;
+                        SetMouseButton((MouseButton)_schedules[i].KeyOrButton, true);
+                        _mouseState.clickCount = _schedules[i].ClickCount > 0 ? _schedules[i].ClickCount : (ushort)1;
+                        mouseDirty = true;
+                        pendingReleaseBtn = _schedules[i].KeyOrButton;
+                        pendingReleaseDur = Math.Max(0.03f, _schedules[i].DurationSec);
+                        pendingReleasePos = _schedules[i].StartPos;
+                    }
                     else if (kind == ScheduledKind.MouseButtonRelease)
                     {
                         SetMouseButton((MouseButton)_schedules[i].KeyOrButton, false);
@@ -118,6 +139,9 @@ namespace LocalPilot.Bridge
                     _activeScheduleCount--;
                 }
             }
+
+            if (pendingReleaseBtn >= 0)
+                Schedule(ScheduledKind.MouseButtonRelease, pendingReleaseDur, pendingReleaseBtn, pendingReleasePos, pendingReleasePos);
 
             if (keyDirty && _keyboard != null && _keyboard.added)
                 InputSystem.QueueStateEvent(_keyboard, _keyboardState);
@@ -279,11 +303,17 @@ namespace LocalPilot.Bridge
 
                 case "click":
                 case "double_click":
+                    // Frame N: move/hover pointer first so InputSystemUIInputModule updates raycast/hover state.
                     UpdateMousePos(targetPos);
-                    SetMouseButton(btn, true);
-                    _mouseState.clickCount = (ushort)(action == "double_click" ? 2 : 1);
                     InputSystem.QueueStateEvent(_mouse, _mouseState);
-                    Schedule(ScheduledKind.MouseButtonRelease, Math.Max(0.03f, duration), (int)btn, targetPos, targetPos);
+                    Schedule(
+                        ScheduledKind.MouseButtonPress,
+                        0.02f,
+                        (int)btn,
+                        targetPos,
+                        targetPos,
+                        Math.Max(0.04f, duration),
+                        (ushort)(action == "double_click" ? 2 : 1));
                     break;
 
                 case "drag":
@@ -340,7 +370,7 @@ namespace LocalPilot.Bridge
 #endif
         }
 
-        public bool ClickNormalizedPoint(float nx, float ny, string button = "left", float holdSec = 0.05f)
+        public bool ClickNormalizedPoint(float nx, float ny, string button = "left", float holdSec = 0.05f, ushort clickCount = 1)
         {
 #if !LOCALPILOT_INPUT_SYSTEM
             return false;
@@ -350,10 +380,8 @@ namespace LocalPilot.Bridge
             Vector2 px = NormalizedTopLeftToScreen(nx, ny);
             MouseButton btn = ParseMouseButton(button);
             UpdateMousePos(px);
-            SetMouseButton(btn, true);
-            _mouseState.clickCount = 1;
             InputSystem.QueueStateEvent(_mouse, _mouseState);
-            Schedule(ScheduledKind.MouseButtonRelease, Math.Max(0.03f, holdSec), (int)btn, px, px);
+            Schedule(ScheduledKind.MouseButtonPress, 0.02f, (int)btn, px, px, Math.Max(0.04f, holdSec), clickCount);
             return true;
 #endif
         }
@@ -395,6 +423,17 @@ namespace LocalPilot.Bridge
             _mouse = null;
             _keyboard = null;
             _gamepad = null;
+            if (_backgroundInputOverridden)
+            {
+                _backgroundInputOverridden = false;
+                try
+                {
+                    if (InputSystem.settings != null)
+                        InputSystem.settings.backgroundBehavior = _savedBackgroundBehavior;
+                }
+                catch { }
+                try { Application.runInBackground = _savedRunInBackground; } catch { }
+            }
 #endif
         }
 
@@ -405,15 +444,24 @@ namespace LocalPilot.Bridge
             _activeScheduleCount = 0;
         }
 
-        private void Schedule(ScheduledKind kind, float durationSec, int keyOrBtn, Vector2 startPos, Vector2 endPos)
+        private void Schedule(
+            ScheduledKind kind,
+            float remainingSec,
+            int keyOrBtn,
+            Vector2 startPos,
+            Vector2 endPos,
+            float durationSec = -1f,
+            ushort clickCount = 1)
         {
+            float effDuration = durationSec >= 0f ? durationSec : remainingSec;
             // Reuse matching slot for same kind + key/button if already active
             for (int i = 0; i < MaxScheduledActions; i++)
             {
                 if (_schedules[i].Kind == kind && _schedules[i].KeyOrButton == keyOrBtn)
                 {
-                    _schedules[i].RemainingSec = durationSec;
-                    _schedules[i].DurationSec = durationSec;
+                    _schedules[i].RemainingSec = remainingSec;
+                    _schedules[i].DurationSec = effDuration;
+                    _schedules[i].ClickCount = clickCount;
                     _schedules[i].StartPos = startPos;
                     _schedules[i].EndPos = endPos;
                     return;
@@ -426,9 +474,10 @@ namespace LocalPilot.Bridge
                     _schedules[i] = new ScheduledAction
                     {
                         Kind = kind,
-                        RemainingSec = durationSec,
-                        DurationSec = durationSec,
+                        RemainingSec = remainingSec,
+                        DurationSec = effDuration,
                         KeyOrButton = keyOrBtn,
+                        ClickCount = clickCount,
                         StartPos = startPos,
                         EndPos = endPos
                     };
@@ -439,30 +488,50 @@ namespace LocalPilot.Bridge
         }
 
 #if LOCALPILOT_INPUT_SYSTEM
+        private void EnsureBackgroundInputEnabled()
+        {
+            if (_backgroundInputOverridden) return;
+            _backgroundInputOverridden = true;
+            _savedRunInBackground = Application.runInBackground;
+            Application.runInBackground = true;
+            if (InputSystem.settings != null)
+            {
+                _savedBackgroundBehavior = InputSystem.settings.backgroundBehavior;
+                if (InputSystem.settings.backgroundBehavior != InputSettings.BackgroundBehavior.IgnoreFocus)
+                    InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            }
+        }
+
         private void EnsureMouse()
         {
+            EnsureBackgroundInputEnabled();
             if (_mouse == null || !_mouse.added)
             {
                 _mouse = InputSystem.AddDevice<Mouse>("LocalPilotVirtualMouse");
                 _mouseState = default;
+                _mouse?.MakeCurrent();
             }
         }
 
         private void EnsureKeyboard()
         {
+            EnsureBackgroundInputEnabled();
             if (_keyboard == null || !_keyboard.added)
             {
                 _keyboard = InputSystem.AddDevice<Keyboard>("LocalPilotVirtualKeyboard");
                 _keyboardState = default;
+                _keyboard?.MakeCurrent();
             }
         }
 
         private void EnsureGamepad()
         {
+            EnsureBackgroundInputEnabled();
             if (_gamepad == null || !_gamepad.added)
             {
                 _gamepad = InputSystem.AddDevice<Gamepad>("LocalPilotVirtualGamepad");
                 _gamepadState = default;
+                _gamepad?.MakeCurrent();
             }
         }
 

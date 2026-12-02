@@ -40,8 +40,9 @@ Usage:
   agy-localpilot doctor [--force] [--json]
   agy-localpilot tier [best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
   agy-localpilot start [--tier best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
-  agy-localpilot run --harness <harness.py[:symbol]> [--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--resume] [--no-decision] [--json] [extra args...]
-  agy-localpilot probe [--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--json] [extra args...]
+  agy-localpilot run --harness <harness.py[:symbol]> [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--resume] [--no-decision] [--json] [extra args...]
+  agy-localpilot play <look|click|hover|drag|scroll|key|type|wait|audit> [--bridge-json <path>|--project <dir>] [--grid] [--out <dir>] [--json] ...
+  agy-localpilot probe [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--json] [extra args...]
   agy-localpilot regress [--project <dir>] [--suite <suite.py[:symbol]>] [--budget <sec>] [--json] [extra args...]
   agy-localpilot stop [--colab] [--session <name>] [--all] [--json]
   agy-localpilot status [--json]
@@ -312,10 +313,29 @@ async function cmdStart(argv) {
   return res.ok ? 0 : 1;
 }
 
+function delegateToPythonRaw(subcmd, argv) {
+  const venvPy = getPythonVenvBin();
+  const pyBin = existsSync(venvPy) ? venvPy : 'python3';
+  const pyRoot = join(PLUGIN_ROOT, 'python');
+  const existingPyPath = process.env.PYTHONPATH || '';
+  const pythonPath = existingPyPath ? `${pyRoot}:${existingPyPath}` : pyRoot;
+
+  const res = spawnSync(pyBin, ['-m', 'localpilot.cli', subcmd, ...argv], {
+    cwd: pyRoot,
+    env: {
+      ...process.env,
+      PYTHONPATH: pythonPath,
+      AGY_LOCALPILOT_CACHE_DIR: getCacheDir(),
+    },
+    stdio: 'inherit',
+  });
+  return res.status ?? 1;
+}
+
 function delegateToPythonCli(subcmd, argv) {
   const { opts, positionals, passthrough } = parseArgs(argv, {
-    valueFlags: ['harness', 'project', 'mode', 'suite', 'budget'],
-    boolFlags: ['resume', 'no-decision', 'json', 'help'],
+    valueFlags: ['harness', 'project', 'bridge-json', 'mode', 'suite', 'budget'],
+    boolFlags: ['resume', 'no-decision', 'fail-on-blocker', 'no-fail-on-blocker', 'json', 'help'],
     passUnknown: true,
   });
   if (opts.help) {
@@ -332,11 +352,14 @@ function delegateToPythonCli(subcmd, argv) {
   const pyArgs = ['-m', 'localpilot.cli', subcmd];
   if (opts.harness) pyArgs.push('--harness', opts.harness);
   if (opts.project) pyArgs.push('--project', opts.project);
+  if (opts['bridge-json']) pyArgs.push('--bridge-json', opts['bridge-json']);
   if (opts.mode) pyArgs.push('--mode', opts.mode);
   if (opts.suite) pyArgs.push('--suite', opts.suite);
   if (opts.budget) pyArgs.push('--budget', opts.budget);
   if (opts.resume) pyArgs.push('--resume');
   if (opts['no-decision']) pyArgs.push('--no-decision');
+  if (opts['fail-on-blocker']) pyArgs.push('--fail-on-blocker');
+  if (opts['no-fail-on-blocker']) pyArgs.push('--no-fail-on-blocker');
   if (opts.json) pyArgs.push('--json');
   pyArgs.push(...positionals, ...passthrough);
 
@@ -401,6 +424,8 @@ async function main() {
       return cmdStart(rest);
     case 'run':
       return delegateToPythonCli('run', rest);
+    case 'play':
+      return delegateToPythonRaw('play', rest);
     case 'probe':
       return delegateToPythonCli('probe', rest);
     case 'regress':

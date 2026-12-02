@@ -764,6 +764,13 @@ class Runner:
             self._write_active_run(final_status, self._elapsed_accum)
 
         completed = sum(1 for st in self._step_states if st == "done")
+        unique_issues = self.store.unique_issues
+        if final_status == "completed" and self.harness.fail_on_blocker:
+            blockers = [iss for iss in unique_issues if iss.severity == "blocker"]
+            if blockers:
+                final_status = "failed"
+                error_msg = f"Blocker findings detected ({len(blockers)}): {blockers[0].summary}"
+                self._write_active_run(final_status, self._elapsed_accum)
         result = RunResult(
             run_id=self.store.run_id,
             status=final_status,
@@ -773,7 +780,7 @@ class Runner:
             stalled=stalled,
             decisions=self._decisions_count,
             model_calls=self._model_calls_count,
-            issues=self.store.unique_issues,
+            issues=unique_issues,
             active_run_path=str(self.store.active_run_path),
             error=error_msg,
         )

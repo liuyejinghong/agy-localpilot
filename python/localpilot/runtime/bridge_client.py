@@ -83,9 +83,9 @@ def decode_frame(sock: socket.socket) -> tuple[dict[str, Any], bytes]:
     return parsed, bin_bytes
 
 
-def discover_bridge(project_path: Path | str) -> dict[str, Any]:
-    """Read `<UnityProject>/Library/LocalPilot/bridge.json`."""
-    bridge_json = Path(project_path).expanduser() / "Library" / "LocalPilot" / "bridge.json"
+def discover_bridge_file(bridge_json_path: Path | str) -> dict[str, Any]:
+    """Read an explicit `bridge.json` discovery file (e.g. standalone Development Build)."""
+    bridge_json = Path(bridge_json_path).expanduser()
     if not bridge_json.exists():
         raise BridgeError(f"Unity bridge discovery file not found: {bridge_json}")
     try:
@@ -95,6 +95,12 @@ def discover_bridge(project_path: Path | str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise BridgeError(f"Invalid bridge.json content in {bridge_json}")
     return data
+
+
+def discover_bridge(project_path: Path | str) -> dict[str, Any]:
+    """Read `<UnityProject>/Library/LocalPilot/bridge.json`."""
+    bridge_json = Path(project_path).expanduser() / "Library" / "LocalPilot" / "bridge.json"
+    return discover_bridge_file(bridge_json)
 
 
 class _PendingRequest:
@@ -138,6 +144,26 @@ class BridgeClient:
         self._reader_thread: threading.Thread | None = None
         self._last_t: float = 0.0
         self._last_frame: int = 0
+
+    @classmethod
+    def from_discovery_file(
+        cls,
+        bridge_json_path: Path | str,
+        *,
+        timeout: float = 10.0,
+        state_store: StateStore | None = None,
+        on_telemetry: Callable[[dict[str, Any], float], None] | None = None,
+        on_finding: Callable[[dict[str, Any], float], None] | None = None,
+    ) -> BridgeClient:
+        info = discover_bridge_file(bridge_json_path)
+        return cls(
+            socket_path=info.get("socket"),
+            tcp_port=info.get("tcpPort"),
+            timeout=timeout,
+            state_store=state_store,
+            on_telemetry=on_telemetry,
+            on_finding=on_finding,
+        )
 
     @classmethod
     def from_project(
@@ -406,24 +432,51 @@ class BridgeClient:
     def ui_act(self, **args: Any) -> dict[str, Any]:
         return self.request("ui_act", args).data
 
-    def capture(self, **args: Any) -> CaptureFrame:
-        resp = self.request("capture", args)
+    def capture(
+        self,
+        *,
+        fresh: bool = True,
+        seq: int = 0,
+        quality: int = 75,
+        full_res: bool = False,
+        max_width: int = 0,
+        max_height: int = 0,
+        format: str = "jpeg",
+        **extra: Any,
+    ) -> CaptureFrame:
+        req: dict[str, Any] = {"fresh": bool(fresh), "seq": int(seq), "quality": int(quality), **extra}
+        if full_res:
+            req["fullRes"] = True
+        if max_width > 0:
+            req["maxWidth"] = int(max_width)
+        if max_height > 0:
+            req["maxHeight"] = int(max_height)
+        if format and format != "jpeg":
+            req["format"] = str(format)
+        resp = self.request("capture", req)
         data = resp.data
         return CaptureFrame(
             jpeg=resp.binary,
             width=int(data.get("width", 0)),
             height=int(data.get("height", 0)),
-            format=str(data.get("format", "jpeg")),
+            format=str(data.get("format", format)),
             seq=int(data.get("seq", 0)),
             t=resp.t,
             frame=resp.frame,
         )
 
+    def ui_audit(self, **args: Any) -> dict[str, Any]:
+        return self.request("ui_audit", args).data
+
+    def bounds_audit(self, **args: Any) -> dict[str, Any]:
+        return self.request("bounds_audit", args).data
+
     def record(self, **args: Any) -> dict[str, Any]:
         return self.request("record", args).data
 
-    def telemetry(self) -> dict[str, Any]:
-        return self.request("telemetry").data
+    def telemetry(self, include_findings: bool = False) -> dict[str, Any]:
+        args = {"includeFindings": True} if include_findings else {}
+        return self.request("telemetry", args).data
 
     def eval_field(self, path: str, **args: Any) -> Any:
         req = {"path": path, **args}

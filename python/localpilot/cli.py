@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Sequence
 
+from .play_cli import run_play_command
 from .runtime.bridge_client import BridgeClient, BridgeError
 from .runtime.decision_client import DecisionClient
 from .runtime.harness import Harness, RegressSuite
@@ -45,20 +47,28 @@ def _load_python_target(spec: str, default_names: Sequence[str]) -> Any:
 
 
 def _make_bridge(args: argparse.Namespace, store: StateStore) -> BridgeClient:
+    timeout = float(getattr(args, "timeout", 10.0))
     if getattr(args, "socket", None) or getattr(args, "tcp_port", None):
         return BridgeClient(
             socket_path=getattr(args, "socket", None),
             tcp_port=getattr(args, "tcp_port", None),
-            timeout=float(getattr(args, "timeout", 10.0)),
+            timeout=timeout,
+            state_store=store,
+        )
+    bridge_json = getattr(args, "bridge_json", None) or os.environ.get("LOCALPILOT_DISCOVERY_PATH")
+    if bridge_json:
+        return BridgeClient.from_discovery_file(
+            bridge_json,
+            timeout=timeout,
             state_store=store,
         )
     if getattr(args, "project", None):
         return BridgeClient.from_project(
             args.project,
-            timeout=float(getattr(args, "timeout", 10.0)),
+            timeout=timeout,
             state_store=store,
         )
-    raise BridgeError("Specify --project <unity_project_path>, --socket <uds>, or --tcp-port <port>")
+    raise BridgeError("Specify --bridge-json <path>, --project <unity_project_path>, --socket <uds>, or --tcp-port <port>")
 
 
 def _emit_output(payload: dict[str, Any], as_json: bool, human_line: str) -> None:
@@ -111,6 +121,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
             harness.kind = args.mode
         if args.budget is not None:
             harness.budget_seconds = float(args.budget)
+        if getattr(args, "fail_on_blocker", False):
+            harness.fail_on_blocker = True
+        elif getattr(args, "no_fail_on_blocker", False):
+            harness.fail_on_blocker = False
+        elif harness.kind == "verify":
+            harness.fail_on_blocker = True
         bridge = _make_bridge(args, store)
     except Exception as exc:
         err = {"ok": False, "error": str(exc)}
@@ -229,6 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def _add_conn_args(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--bridge-json", default=None, help="Explicit path to standalone/editor bridge.json")
         p.add_argument("--project", default="", help="Unity project path containing Library/LocalPilot/bridge.json")
         p.add_argument("--socket", default=None, help="Explicit Unix Domain Socket path")
         p.add_argument("--tcp-port", type=int, default=None, help="Explicit TCP fallback port")
@@ -252,6 +269,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--decision-url", default=None, help="Override Decision Service URL")
     p_run.add_argument("--no-decision", action="store_true", help="Disable HTTP decision server (Tier-0 utility only)")
     p_run.add_argument("--resume", action="store_true", help="Resume without resetting state")
+    p_run.add_argument("--fail-on-blocker", action="store_true", help="Fail run exit code if any blocker issue occurs")
+    p_run.add_argument("--no-fail-on-blocker", action="store_true", help="Do not fail run exit code on blocker issues")
     p_run.set_defaults(func=_cmd_run)
 
     p_regress = sub.add_parser("regress", help="Run a zero-LLM deterministic regression suite")
@@ -271,8 +290,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    raw = list(argv) if argv is not None else sys.argv[1:]
+    if raw and raw[0] == "play":
+        return int(run_play_command(raw[1:]))
     parser = build_parser()
-    args = parser.parse_args(list(argv) if argv is not None else None)
+    args = parser.parse_args(raw)
     return int(args.func(args))
 
 

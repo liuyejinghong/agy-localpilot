@@ -179,7 +179,11 @@ namespace LocalPilot.Bridge
                     bool fresh = args.GetBool("fresh", true);
                     int seq = args.GetInt("seq", 0);
                     int quality = args.GetInt("quality", 75);
-                    _media!.EnqueueCaptureRequest(req.Client, reqId, fresh, seq, quality);
+                    bool fullRes = args.GetBool("fullRes", false);
+                    int maxWidth = args.GetInt("maxWidth", args.GetInt("width", 0));
+                    int maxHeight = args.GetInt("maxHeight", args.GetInt("height", 0));
+                    string format = args.GetString("format", "jpeg");
+                    _media!.EnqueueCaptureRequest(req.Client, reqId, fresh, seq, quality, fullRes, maxWidth, maxHeight, format);
                     return;
                 }
 
@@ -273,6 +277,14 @@ namespace LocalPilot.Bridge
                     _uiProbe!.WriteUiSnapshot(data, args);
                     return true;
 
+                case "ui_audit":
+                    _uiProbe!.WriteUiAudit(data, args);
+                    return true;
+
+                case "bounds_audit":
+                    _uiProbe!.WriteBoundsAudit(data, args);
+                    return true;
+
                 case "ui_act":
                 {
                     bool ok = _uiProbe!.ExecuteUiAct(args, _hands!, out string summary, out error);
@@ -323,7 +335,7 @@ namespace LocalPilot.Bridge
             w.WriteKeyInt("tcpPort", _server?.TcpPort ?? 0, true);
             w.Comma();
             w.WriteKey("capabilities");
-            w.WriteRaw("[\"uds\",\"tcp\",\"capture_jpeg\",\"ring_buffer\",\"telemetry\",\"virtual_hands\",\"ui_probe\",\"anomaly_detectors\",\"eval_field\",\"pause\",\"batch\",\"session\"]");
+            w.WriteRaw("[\"uds\",\"tcp\",\"capture_jpeg\",\"hd_capture\",\"ring_buffer\",\"telemetry\",\"virtual_hands\",\"ui_probe\",\"ui_audit\",\"bounds_audit\",\"raycast_ui_act\",\"anomaly_detectors\",\"eval_field\",\"pause\",\"batch\",\"session\"]");
             w.EndObject();
         }
 
