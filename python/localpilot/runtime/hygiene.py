@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -162,6 +163,279 @@ def draw_coord_grid(image_bytes: bytes, out_path: Path | str) -> bool:
         return False
 
 
+_MODAL_OR_LOG_TOKENS = (
+    "briefing",
+    "dialog",
+    "modal",
+    "tutorial",
+    "tooltip",
+    "management",
+    "overlay",
+    "settings",
+    "save",
+    "load",
+    "ticker",
+    "feed",
+    "log",
+    "telemetry",
+)
+
+
+def _normalize_ui_text(text: str) -> str:
+    return " ".join((text or "").strip().split())
+
+
+def analyze_ui_ux_hygiene(
+    elements: Sequence[dict[str, Any]],
+    *,
+    max_hud_text_chars: int = 48,
+    min_dup_disabled: int = 2,
+) -> dict[str, Any]:
+    """Detect deterministic UI/UX anti-patterns: duplicate disabled buttons & permanent HUD prose walls."""
+    if not elements:
+        return {
+            "available": True,
+            "elementCount": 0,
+            "disabledButtonCount": 0,
+            "hudProseCount": 0,
+            "totalVisibleTextChars": 0,
+            "violations": [],
+        }
+
+    violations: list[dict[str, Any]] = []
+    visible_els = [
+        el for el in elements if isinstance(el, dict) and el.get("visible", True) and el.get("active", True)
+    ]
+
+    # Check A: Duplicate / redundant disabled buttons
+    disabled_buttons: list[dict[str, Any]] = []
+    enabled_by_parent: dict[str, int] = {}
+    disabled_by_parent: dict[str, list[dict[str, Any]]] = {}
+
+    for el in visible_els:
+        kind = str(el.get("kind") or el.get("role") or "").lower()
+        if kind != "button":
+            continue
+        path = str(el.get("path") or "")
+        parent = path.rsplit("/", 1)[0] if "/" in path else "<root>"
+        if el.get("interactable", True) is False:
+            disabled_buttons.append(el)
+            disabled_by_parent.setdefault(parent, []).append(el)
+        else:
+            enabled_by_parent[parent] = enabled_by_parent.get(parent, 0) + 1
+
+    # Group 1: identical normalized text or identical secondary explanation line (>= 8 chars)
+    by_reason: dict[str, list[dict[str, Any]]] = {}
+    for btn in disabled_buttons:
+        raw_text = str(btn.get("text") or "").strip()
+        if not raw_text:
+            continue
+        norm_full = _normalize_ui_text(raw_text)
+        keys: set[str] = set()
+        if len(norm_full) >= 8:
+            keys.add(norm_full)
+        for seg in raw_text.replace("  ", "\n").replace("|", "\n").splitlines():
+            seg_norm = _normalize_ui_text(seg)
+            if len(seg_norm) >= 8:
+                keys.add(seg_norm)
+        for k in keys:
+            by_reason.setdefault(k, []).append(btn)
+
+    flagged_button_names: set[str] = set()
+    reported_group_sets: set[frozenset[str]] = set()
+    for reason_text, btns in sorted(by_reason.items(), key=lambda kv: -len(kv[0])):
+        names = [str(b.get("name") or "button") for b in btns]
+        name_set = frozenset(names)
+        if len(btns) >= min_dup_disabled and name_set not in reported_group_sets:
+            reported_group_sets.add(name_set)
+            flagged_button_names.update(names)
+            snippet = reason_text if len(reason_text) <= 60 else reason_text[:57] + "..."
+            violations.append(
+                {
+                    "severity": "warning",
+                    "signature": f"ui_ux:duplicate_disabled_button:{sorted(names)[0]}",
+                    "summary": (
+                        f"{len(btns)} disabled buttons ({', '.join(sorted(names))}) "
+                        f"repeat identical text: '{snippet}'"
+                    ),
+                }
+            )
+
+    # Group 2: sibling disabled-button cluster fallback (e.g. subtitle in 2nd TMP_Text child)
+    for parent, btns in disabled_by_parent.items():
+        if len(btns) < min_dup_disabled:
+            continue
+        names = [str(b.get("name") or "button") for b in btns]
+        if all(n in flagged_button_names for n in names):
+            continue
+        enabled_cnt = enabled_by_parent.get(parent, 0)
+        total_nh = sum(float(b.get("nh") or 0.0) for b in btns)
+        if len(btns) >= enabled_cnt and total_nh >= 0.08:
+            parent_leaf = parent.rsplit("/", 1)[-1] if "/" in parent else parent
+            violations.append(
+                {
+                    "severity": "warning",
+                    "signature": f"ui_ux:disabled_button_cluster:{parent_leaf}",
+                    "summary": (
+                        f"Container '{parent_leaf}' shows {len(btns)} disabled buttons "
+                        f"({', '.join(sorted(names))}, combined height {total_nh * 100:.1f}% viewport)"
+                    ),
+                }
+            )
+
+    # Check B: Permanent HUD prose-wall
+    hud_prose_count = 0
+    total_text_chars = 0
+    for el in visible_els:
+        kind = str(el.get("kind") or el.get("role") or "").lower()
+        text = _normalize_ui_text(str(el.get("text") or ""))
+        if not text:
+            continue
+        total_text_chars += len(text)
+        if kind != "text":
+            continue
+        ident = f"{el.get('name', '')} {el.get('path', '')}".lower()
+        if any(tok in ident for tok in _MODAL_OR_LOG_TOKENS):
+            continue
+        is_prose = (
+            len(text) >= max_hud_text_chars
+            and (
+                len(text) >= 65
+                or "。" in text
+                or "；" in text
+                or ". " in text
+                or text.count("·") >= 2
+            )
+        )
+        if is_prose:
+            hud_prose_count += 1
+            snippet = text if len(text) <= 64 else text[:61] + "..."
+            violations.append(
+                {
+                    "severity": "warning",
+                    "signature": f"ui_ux:hud_prose_wall:{el.get('name', 'unknown')}",
+                    "summary": (
+                        f"Permanent HUD text wall in {el.get('name')} ({len(text)} chars): '{snippet}'"
+                    ),
+                }
+            )
+
+    return {
+        "available": True,
+        "elementCount": len(visible_els),
+        "disabledButtonCount": len(disabled_buttons),
+        "hudProseCount": hud_prose_count,
+        "totalVisibleTextChars": total_text_chars,
+        "violations": violations,
+    }
+
+
+def build_contact_sheet(
+    frames: Sequence[bytes],
+    labels: Sequence[str],
+    out_path: Path | str,
+    *,
+    cols: int = 2,
+    tile_size: tuple[int, int] = (960, 540),
+) -> bool:
+    """Stitch multiple captured JPEG frames into one labeled comparison contact sheet."""
+    valid = [(raw, labels[i] if i < len(labels) else f"frame_{i}") for i, raw in enumerate(frames) if raw]
+    if not valid:
+        return False
+    deps = _try_import_pil_numpy()
+    if deps is None:
+        return False
+    Image, ImageDraw, _ = deps
+    try:
+        cols = max(1, int(cols))
+        rows = math.ceil(len(valid) / cols)
+        tw, th = int(tile_size[0]), int(tile_size[1])
+        sheet = Image.new("RGB", (cols * tw, rows * th), (14, 16, 20))
+        draw = ImageDraw.Draw(sheet)
+
+        for idx, (raw, label) in enumerate(valid):
+            r = idx // cols
+            c = idx % cols
+            ox, oy = c * tw, r * th
+            with Image.open(io.BytesIO(raw)) as im:
+                tile = im.convert("RGB").resize((tw, th))
+            sheet.paste(tile, (ox, oy))
+            pill_w = min(tw - 16, max(120, len(label) * 9 + 20))
+            draw.rectangle([(ox + 8, oy + 8), (ox + 8 + pill_w, oy + 32)], fill=(10, 14, 22))
+            draw.text((ox + 16, oy + 14), label, fill=(0, 255, 255))
+
+        dest = Path(out_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        fmt = "PNG" if dest.suffix.lower() == ".png" else "JPEG"
+        if fmt == "JPEG":
+            sheet.save(dest, format="JPEG", quality=88)
+        else:
+            sheet.save(dest, format="PNG")
+        return True
+    except Exception:
+        return False
+
+
+def detect_progress_stall(
+    samples: Sequence[dict[str, Any]],
+    *,
+    stall_threshold_sec: float = 30.0,
+) -> list[dict[str, Any]]:
+    """Detect active build/task jobs frozen without progress (tagging blackout build-freeze stalls)."""
+    if len(samples) < 2:
+        return []
+
+    violations: list[dict[str, Any]] = []
+    stall_start_t: float | None = None
+    last_key: Any = None
+    saw_blackout = False
+    reported_signatures: set[str] = set()
+
+    for sample in samples:
+        t = float(sample.get("t", 0.0))
+        active_jobs = int(sample.get("activeJobs", 0) or 0)
+        progress_key = sample.get("progressKey")
+        blackout = bool(sample.get("blackout", False))
+
+        if active_jobs <= 0:
+            stall_start_t = None
+            last_key = None
+            saw_blackout = False
+            continue
+
+        if stall_start_t is None or progress_key != last_key:
+            stall_start_t = t
+            last_key = progress_key
+            saw_blackout = blackout
+            continue
+
+        saw_blackout = saw_blackout or blackout
+        elapsed = t - stall_start_t
+        if elapsed >= stall_threshold_sec:
+            sig = "stall:blackout_build_freeze" if saw_blackout else "stall:active_job_no_progress"
+            if sig not in reported_signatures:
+                reported_signatures.add(sig)
+                if saw_blackout:
+                    summary = (
+                        f"Active job(s) ({active_jobs}) froze for {elapsed:.1f}s under blackout/0kW mode "
+                        f"with zero progress (progressKey={progress_key!r})"
+                    )
+                else:
+                    summary = (
+                        f"Active job(s) ({active_jobs}) made zero progress for {elapsed:.1f}s "
+                        f"(progressKey={progress_key!r})"
+                    )
+                violations.append(
+                    {
+                        "category": "flow_stall",
+                        "severity": "blocker",
+                        "signature": sig,
+                        "summary": summary,
+                    }
+                )
+    return violations
+
+
 def run_hygiene_audit(
     bridge: BridgeClient,
     *,
@@ -225,6 +499,17 @@ def run_hygiene_audit(
                 "summary": f"UI overlap ({item.get('ratio')}) between {item.get('a')} and {item.get('b')}",
             }
         )
+
+    # Deterministic UI/UX anti-slop hygiene (duplicate disabled buttons, permanent HUD prose walls)
+    ui_ux_audit: dict[str, Any] = {"available": False, "violations": []}
+    try:
+        snap = bridge.ui_snapshot()
+        if isinstance(snap, dict):
+            ui_ux_audit = analyze_ui_ux_hygiene(snap.get("elements") or [])
+            for v in ui_ux_audit.get("violations") or []:
+                warnings.append({"category": "visual_ui", **v})
+    except BridgeError as exc:
+        warnings.append({"signature": "audit:ui_snapshot_unavailable", "summary": str(exc)})
 
     # HD capture + pixel audit
     frame_path_str = ""
@@ -319,6 +604,7 @@ def run_hygiene_audit(
         "blockers": blockers,
         "warnings": warnings,
         "uiAudit": ui_audit,
+        "uiUxAudit": ui_ux_audit,
         "pixelAudit": pixel_audit,
         "boundsAudit": bounds_audit,
         "telemetry": telemetry_raw,

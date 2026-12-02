@@ -77,14 +77,14 @@ Never self-grade game screenshots in your main context where your own expectatio
 3. Compare the blind `frame-describer` text findings against your expected player `object -> action -> feedback` chain in the main turn, keeping bulk screenshot inspection (`> 2` images) out of main context.
 
 ### Tier 2 — Mandatory External Game Director Blind Critique (`agy-pi`)
-Before signing off any release or human playtest handoff, run a **strictly blind external multimodal critique** via `agy-pi` (using `defaultReviewer` dynamically — never hardcode personal model IDs or channel names):
+Before signing off any release or human playtest handoff, run a **strictly blind external multimodal critique** via `agy-localpilot play critique` (wraps `agy-pi review --no-context-files --allow-images`; resolves `defaultReviewer` dynamically from `~/.config/agy-pi/profiles.json` when `--model` is omitted, or accepts an explicit runtime `--model <id>` for any user-authorized enabled external model — never hardcode personal model IDs or channel names in committed files):
 
 ```bash
-node "$HOME/.gemini/config/plugins/agy-pi/bin/agy-pi.mjs" review \
-  --no-context-files --allow-images \
-  --at <screenshot_1> <screenshot_2> ... \
-  --prompt "Grade these unannotated game screenshots as a ruthless Steam player and Game Director (zero developer hints/excuses). Score and list P0/P1/P2 findings across 4 dimensions: (1) First-impression & non-manual FTUE (can a cold player act within 45s without reading a wall of text?), (2) HUD visual hierarchy vs 'Word-doc / admin backend' clutter, (3) 3D readability, VFX plausibility, & visual clipping/crowding, (4) Mechanic-vs-copy self-consistency across modes and tooltips."
+node "$AGY_LP" play critique <screenshot_1> <sweep_contact_sheet> \
+  --preset full-director [--model <id>] --json
 ```
+
+Presets: `full-director` (all 4 dimensions), `hud-slop` (anti-AI-slop HUD & icon/prose/button audit), `terrain-3d` (multi-angle terrain seams, Z-fighting, lighting, and ground rings).
 
 - **Hard Release Blocker**: Any **P0** visual, UX, VFX-plausibility, or comprehension finding from Tier 2 **BLOCKS release** until fixed and re-verified on fresh screenshots.
 
@@ -102,7 +102,7 @@ node "$HOME/.gemini/config/plugins/agy-pi/bin/agy-pi.mjs" review \
 
 ## 5. Background Blind Playtester (`agy-localpilot play`) & Standalone Dev Build Workflow
 
-Use `agy-localpilot play` to let a multimodal LLM (such as a `/swarm` worker pinned to `gemini-4-neon-medium`, or an isolated blind subagent) play a background standalone Development `.app` **without stealing host cursor or window focus**, and **without peeking at source code or internal C# memory (`eval_field`)**:
+Use `agy-localpilot play` to let a multimodal LLM play a background standalone Development `.app` **without stealing host cursor or window focus**, and **without peeking at source code or internal C# memory (`eval_field`)**:
 
 ```bash
 # 1. Look (captures 1920x1080 HD frame + optional 0..1000 coordinate grid overlay)
@@ -116,12 +116,23 @@ node "$AGY_LP" play scroll 500 500 -2.0 --bridge-json "$BRIDGE_JSON" --out "$PLA
 node "$AGY_LP" play key space --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
 node "$AGY_LP" play wait 3.0 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
 
-# 3. Coordinator post-run deterministic hygiene audit (UI bounds/overlaps/truncation/text tokens + pixel luminance/blowout/magenta + 3D clearance + FPS/hitch)
+# 3. Multi-angle camera sweep + comparison contact sheet (exposes terrain seams & Z-fighting)
+node "$AGY_LP" play sweep --pattern full --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
+
+# 4. Coordinator post-run deterministic hygiene audit (UI bounds/overlaps/truncation/text tokens + UI/UX prose-wall & duplicate disabled buttons + pixel luminance/blowout/magenta + 3D clearance + FPS/hitch)
 node "$AGY_LP" play audit --phase day --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
+
+# 5. Offline Tier-2 blind aesthetic critique (via agy-pi, no Unity connection required)
+node "$AGY_LP" play critique "$PLAY_DIR/step_001_look.jpg" "$PLAY_DIR/step_005_sweep_full_sheet.jpg" --preset full-director --json
 ```
 
-### Blind Playtester Reviewer Brief Template (`/swarm` with `gemini-4-neon-medium`)
-- When the user invokes `/swarm`, spawn a dedicated `playtester` worker with `model: "gemini-4-neon-medium"` (never inspect source files or call `eval_field`/`ui_snapshot`):
-  - Give it ONLY `--bridge-json`, `--out`, the `agy-localpilot play` commands above, and a cold-start player persona/goal.
-  - Instruct it to inspect every `gridFrame` via `read_file`, notice `changedPct == 0.0` (dead clicks / missing feedback), and return a concise first-person P0/P1/P2 player experience report citing exact screenshot paths.
-- After the playtester finishes, the coordinator runs `agy-localpilot play audit` and merges the deterministic hygiene/telemetry findings with the playtester's UX report.
+### Subagent Model Routing (Antigravity Orchestrator/Executor vs `/swarm`)
+- **Default (Standard Execution Turn)**: In Antigravity **Orchestrator / Executor** mode (where the user configures the Executor model, e.g. `Gemini 4 Neon Medium`), spawn blind playtesters with `invoke_subagent(..., Model: "inherit")` (or omit `Model`) so the subagent natively inherits the user's Executor model. **Never force `Model: "flash"` when `inherit` already targets the desired Executor tier.**
+- **Multi-Model A/B Contrast (`/swarm`)**: Reserve `swarm{action:"add", model:"..."}` strictly for explicit user-triggered `/swarm` sessions when pinning distinct models in parallel (e.g., comparing two specific model tiers on the same build).
+
+### Mandatory Blind-Playtester Rules (Flywheel Checklist)
+1. **Multi-Angle Camera Sweep**: Always run `play sweep` and visually inspect `contactSheet` for terrain/collar seams, UV/normal breaks, Z-fighting, and angle-dependent lighting shifts.
+2. **Visual Symbol Zero-Guesswork Rule**: Every visible ground ring, tether, icon, or status badge must explain its meaning and gameplay impact within 3 seconds and stay consistent with inspector copy; unexplained, D-clipped, or contradictory shapes = automatic **P1**.
+3. **Anti-AI-Slop HUD Redlines**: Explicitly flag mixed 2D/3D icon styles, SaaS pricing-card chrome, green online status dots, permanent HUD prose walls, oversized bright yellow CTAs, progress-bar dividers slicing text, and duplicate disabled buttons.
+4. **Milestone Stall Attribution**: Never stop at "chapter goal incomplete" — classify whether the failure stems from a hard mechanic/code freeze (e.g. blackout halting queued builds), UI/UX misdirection, or overtuned countdown/economy.
+5. **Post-Run Merge**: After the playtester finishes, the coordinator runs `agy-localpilot play audit` (and `play critique` for Tier 2 sign-off) and merges deterministic findings with the playtester's first-person UX report.

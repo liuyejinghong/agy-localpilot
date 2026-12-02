@@ -11,12 +11,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Sequence
 
 from .runtime.bridge_client import BridgeClient, BridgeError
-from .runtime.hygiene import compute_frame_diff_pct, draw_coord_grid, run_hygiene_audit
+from .runtime.hygiene import (
+    build_contact_sheet,
+    compute_frame_diff_pct,
+    draw_coord_grid,
+    run_hygiene_audit,
+)
 
 
 def _normalize_coord(val: float) -> float:
@@ -106,6 +113,147 @@ def _emit(payload: dict[str, Any], as_json: bool) -> None:
         print(f"[play:{payload.get('action', 'op')}] ok={payload.get('ok')} {payload.get('width', '')}x{payload.get('height', '')}{diff_str} {frame}".strip())
 
 
+def _build_critique_prompt(preset: str) -> str:
+    if preset == "hud-slop":
+        return (
+            "Grade these unannotated game screenshots as a ruthless Steam player and Lead UI/UX Director "
+            "(zero developer hints/excuses). Focus strictly on anti-AI-slop HUD & UX quality. "
+            "Explicitly check and list P0/P1/P2 findings for: "
+            "(1) Mixed icon styles (e.g. 2D wireframe mixed with 3D thumbnails), "
+            "(2) SaaS/web dashboard chrome (pricing-card tiers, green online dots, huge bright yellow CTAs, terminal tickers), "
+            "(3) Permanent HUD prose walls (multi-sentence paragraphs sitting on gameplay HUD instead of concise numbers/icons), "
+            "(4) Progress-bar ticks or dividers slicing through text, "
+            "(5) Duplicate disabled buttons repeating identical explanations, "
+            "(6) Copy truncation, clipping, or overlapping labels. "
+            "Cite concrete visible evidence from each screenshot; skip praise."
+        )
+    if preset == "terrain-3d":
+        return (
+            "Inspect these unannotated multi-angle game screenshots (including any camera-sweep contact sheet) "
+            "as a ruthless Technical Artist and 3D Environment Lead (zero developer hints/excuses). "
+            "List P0/P1/P2 findings for: "
+            "(1) Terrain/collar seams, UV/normal breaks, or Z-fighting lines that shift between camera angles, "
+            "(2) Floating or interpenetrating 3D props/vehicles/buildings, "
+            "(3) Unexplained, D-clipped, or contradictory ground rings/overlays, "
+            "(4) Day/night/storm lighting plausibility and contrast. "
+            "Cite exact tiles/regions visible in the screenshots; skip praise."
+        )
+    return (
+        "Grade these unannotated game screenshots as a ruthless Steam player and Game Director "
+        "(zero developer hints/excuses). List P0/P1/P2 findings across 4 dimensions: "
+        "(1) First-impression FTUE & visual symbol zero-guesswork (can a cold player understand every ground ring, icon, and button within 3 seconds?), "
+        "(2) Anti-AI-slop HUD hierarchy (flag mixed 2D/3D icons, SaaS cards, permanent HUD prose walls, dividers slicing text, duplicate disabled buttons), "
+        "(3) 3D readability, terrain seams / angle-shifting Z-fighting, lighting plausibility, and clipping, "
+        "(4) Mechanic-vs-copy self-consistency across panels and ground visuals. "
+        "Cite concrete visible evidence; skip praise."
+    )
+
+
+def _run_critique_command(args: argparse.Namespace) -> int:
+    resolved_frames: list[str] = []
+    for raw in args.frames:
+        p = Path(raw).expanduser().resolve()
+        if not p.exists() or not p.is_file():
+            err = {"ok": False, "action": "critique", "error": f"Frame file not found: {p}"}
+            _emit(err, args.json)
+            return 2
+        resolved_frames.append(str(p))
+
+    agy_pi_bin = (
+        Path(args.agy_pi).expanduser().resolve()
+        if getattr(args, "agy_pi", None)
+        else (Path.home() / ".gemini" / "config" / "plugins" / "agy-pi" / "bin" / "agy-pi.mjs")
+    )
+    prompt = _build_critique_prompt(args.preset)
+
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".md", prefix="localpilot-critique-", delete=False, encoding="utf-8"
+        ) as tf:
+            tf.write(prompt)
+            tmp_path = Path(tf.name)
+
+        cmd = [
+            "node",
+            str(agy_pi_bin),
+            "review",
+            "--no-context-files",
+            "--allow-images",
+            "--timeout-sec",
+            str(args.timeout_sec),
+            "--prompt-file",
+            str(tmp_path),
+            "--json",
+        ]
+        if args.model:
+            cmd.extend(["--model", args.model])
+        if args.thinking:
+            cmd.extend(["--thinking", args.thinking])
+        for frame_path in resolved_frames:
+            cmd.extend(["--at", frame_path])
+
+        if args.dry_run:
+            payload = {
+                "ok": True,
+                "action": "critique",
+                "dryRun": True,
+                "preset": args.preset,
+                "frames": resolved_frames,
+                "command": cmd,
+                "prompt": prompt,
+            }
+            if args.json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"[play:critique] dry-run preset={args.preset} frames={len(resolved_frames)}")
+            return 0
+
+        if not agy_pi_bin.exists():
+            err = {"ok": False, "action": "critique", "error": f"agy-pi binary not found: {agy_pi_bin}"}
+            _emit(err, args.json)
+            return 2
+
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=max(30, int(args.timeout_sec) + 30),
+        )
+        parsed: Any = None
+        stdout = (proc.stdout or "").strip()
+        if stdout:
+            try:
+                parsed = json.loads(stdout)
+            except json.JSONDecodeError:
+                parsed = None
+        ok = proc.returncode == 0
+        payload = {
+            "ok": ok,
+            "action": "critique",
+            "preset": args.preset,
+            "frames": resolved_frames,
+            "exitCode": proc.returncode,
+            "result": parsed if parsed is not None else stdout,
+            "stderr": (proc.stderr or "").strip(),
+        }
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"[play:critique] ok={ok} preset={args.preset} exitCode={proc.returncode}")
+        return 0 if ok else 1
+    except subprocess.TimeoutExpired as exc:
+        err = {"ok": False, "action": "critique", "error": f"critique timed out after {exc.timeout}s"}
+        _emit(err, args.json)
+        return 1
+    finally:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def run_play_command(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="agy-localpilot play",
@@ -177,6 +325,16 @@ def run_play_command(argv: Sequence[str]) -> int:
     p_wait.add_argument("seconds", type=float)
     _add_common(p_wait)
 
+    p_sweep = sub.add_parser(
+        "sweep",
+        help="Capture multi-angle camera pan/orbit frames + labeled contact sheet (exposes seams & Z-fighting)",
+    )
+    p_sweep.add_argument("--pattern", default="full", choices=["orbit", "pan", "full"])
+    p_sweep.add_argument("--drag-button", default="right", choices=["right", "middle"])
+    p_sweep.add_argument("--step-wait", type=float, default=0.35)
+    p_sweep.add_argument("--no-sheet", action="store_true", help="Skip stitched contact sheet generation")
+    _add_common(p_sweep)
+
     p_audit = sub.add_parser("audit", help="Run deterministic UI/pixel/telemetry/clearance hygiene audit")
     p_audit.add_argument("--phase", default="day", choices=["day", "night", "storm"])
     p_audit.add_argument("--clearance", nargs="*", default=None, help="Optional 3D object name substrings")
@@ -184,7 +342,23 @@ def run_play_command(argv: Sequence[str]) -> int:
     p_audit.add_argument("--max-hitch-ms", type=float, default=120.0)
     _add_common(p_audit)
 
+    p_critique = sub.add_parser(
+        "critique",
+        help="Run offline Tier-2 blind multimodal critique via agy-pi (resolves defaultReviewer unless --model set)",
+    )
+    p_critique.add_argument("frames", nargs="+", help="One or more screenshot or contact-sheet paths")
+    p_critique.add_argument("--preset", default="full-director", choices=["full-director", "hud-slop", "terrain-3d"])
+    p_critique.add_argument("--model", default=None, help="Optional external model override for agy-pi")
+    p_critique.add_argument("--thinking", default=None, help="Optional thinking level for agy-pi")
+    p_critique.add_argument("--timeout-sec", type=int, default=180)
+    p_critique.add_argument("--agy-pi", default=None, help="Optional path to agy-pi.mjs")
+    p_critique.add_argument("--dry-run", action="store_true", help="Print command & prompt without invoking agy-pi")
+    p_critique.add_argument("--json", action="store_true", help="Emit JSON output")
+
     args = parser.parse_args(list(argv))
+    if args.play_cmd == "critique":
+        return _run_critique_command(args)
+
     out_dir = Path(args.out).expanduser()
 
     try:
@@ -217,6 +391,110 @@ def run_play_command(argv: Sequence[str]) -> int:
                     f"warnings={res['warningCount']} frame={res['framePath']}"
                 )
             return 0 if res["passed"] else 1
+
+        if args.play_cmd == "sweep":
+            prefix = _next_step_prefix(out_dir, f"sweep_{args.pattern}")
+            wait_s = max(0.05, float(args.step_wait))
+            steps_plan: list[tuple[str, Any]] = [("0_base", None)]
+            if args.pattern in ("pan", "full"):
+                steps_plan.extend(
+                    [
+                        ("1_pan_w", lambda: bridge.input(action="tap", keys=["w"], duration=0.35)),
+                        ("2_pan_d", lambda: bridge.input(action="tap", keys=["d"], duration=0.35)),
+                        ("3_pan_s", lambda: bridge.input(action="tap", keys=["s"], duration=0.35)),
+                        ("4_pan_a", lambda: bridge.input(action="tap", keys=["a"], duration=0.35)),
+                    ]
+                )
+            if args.pattern in ("orbit", "full"):
+                btn = args.drag_button
+                steps_plan.extend(
+                    [
+                        (
+                            "5_orbit_l",
+                            lambda b=btn: bridge.pointer(
+                                action="drag", fromNx=0.50, fromNy=0.50, toNx=0.34, toNy=0.48, button=b, duration=0.35
+                            ),
+                        ),
+                        (
+                            "6_orbit_r",
+                            lambda b=btn: bridge.pointer(
+                                action="drag", fromNx=0.50, fromNy=0.50, toNx=0.66, toNy=0.48, button=b, duration=0.35
+                            ),
+                        ),
+                        ("7_zoom_out", lambda: bridge.pointer(action="scroll", nx=0.50, ny=0.50, delta=-2.5)),
+                    ]
+                )
+
+            raw_frames: list[bytes] = []
+            labels: list[str] = []
+            frame_records: list[dict[str, Any]] = []
+            zero_change_steps: list[str] = []
+            prev_bytes = b""
+
+            for label, action_fn in steps_plan:
+                if action_fn is not None:
+                    action_fn()
+                    time.sleep(wait_s)
+                cap = _capture_and_save(
+                    bridge,
+                    out_dir,
+                    f"{prefix}_{label}",
+                    full_res=args.full_res,
+                    max_width=args.max_width,
+                    max_height=args.max_height,
+                    quality=args.quality,
+                    grid=args.grid,
+                )
+                cur_bytes = cap.pop("bytes", b"")
+                diff_pct = compute_frame_diff_pct(prev_bytes, cur_bytes) if prev_bytes else None
+                if diff_pct is not None and diff_pct < 0.5:
+                    zero_change_steps.append(label)
+                prev_bytes = cur_bytes
+                raw_frames.append(cur_bytes)
+                labels.append(f"{label} ({diff_pct}%)" if diff_pct is not None else label)
+                frame_records.append(
+                    {
+                        "label": label,
+                        "path": cap["cleanFrame"],
+                        "gridPath": cap["gridFrame"],
+                        "changedPctFromPrev": diff_pct,
+                    }
+                )
+
+            sheet_path_str = ""
+            if not args.no_sheet and raw_frames:
+                sheet_dest = out_dir / f"{prefix}_sheet.jpg"
+                cols = 3 if len(raw_frames) >= 5 else 2
+                if build_contact_sheet(raw_frames, labels, sheet_dest, cols=cols):
+                    sheet_path_str = str(sheet_dest)
+
+            warnings: list[dict[str, Any]] = []
+            if len(zero_change_steps) >= 2:
+                warnings.append(
+                    {
+                        "category": "visual_ui",
+                        "severity": "warning",
+                        "signature": "sweep:camera_unresponsive",
+                        "summary": f"Camera sweep had {len(zero_change_steps)} near-zero change steps: {', '.join(zero_change_steps)}",
+                    }
+                )
+            payload = {
+                "ok": True,
+                "action": "sweep",
+                "pattern": args.pattern,
+                "frames": frame_records,
+                "contactSheet": sheet_path_str,
+                "zeroChangeSteps": zero_change_steps,
+                "warnings": warnings,
+            }
+            if args.json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"[play:sweep] ok=True pattern={args.pattern} frames={len(frame_records)} "
+                    f"zeroChange={len(zero_change_steps)} sheet={sheet_path_str}"
+                )
+            return 0
 
         prefix = _next_step_prefix(out_dir, args.play_cmd)
         if args.play_cmd == "look":

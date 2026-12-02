@@ -41,7 +41,7 @@ Usage:
   agy-localpilot tier [best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
   agy-localpilot start [--tier best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
   agy-localpilot run --harness <harness.py[:symbol]> [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--resume] [--no-decision] [--json] [extra args...]
-  agy-localpilot play <look|click|hover|drag|scroll|key|type|wait|audit> [--bridge-json <path>|--project <dir>] [--grid] [--out <dir>] [--json] ...
+  agy-localpilot play <look|click|hover|drag|scroll|key|type|wait|sweep|audit|critique> [--bridge-json <path>|--project <dir>] [--grid] [--out <dir>] [--json] ...
   agy-localpilot probe [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--json] [extra args...]
   agy-localpilot regress [--project <dir>] [--suite <suite.py[:symbol]>] [--budget <sec>] [--json] [extra args...]
   agy-localpilot stop [--colab] [--session <name>] [--all] [--json]
