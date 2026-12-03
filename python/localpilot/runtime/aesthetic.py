@@ -93,6 +93,47 @@ def _resolve_clean_frame(raw_path: str | None, play_dir: Path) -> Path | None:
     return None
 
 
+def _frame_mean_luma(path: Path) -> float | None:
+    try:
+        from PIL import Image
+        import numpy as np
+
+        with Image.open(path) as im:
+            arr = np.asarray(im.convert("RGB").resize((160, 90)), dtype=np.float32)
+        return float((0.2126 * arr[:, :, 0] + 0.7152 * arr[:, :, 1] + 0.0722 * arr[:, :, 2]).mean())
+    except Exception:
+        return None
+
+
+def _matches_lighting_slot(hay: str, kw: str, frame_path: Path) -> bool:
+    hay_l = (hay or "").lower()
+    if kw == "storm":
+        if any(ex in hay_l for ex in ("poststorm", "post_storm", "post-storm", "after_storm", "dustyday", "clear")):
+            return False
+        return "storm" in hay_l or "duststorm" in hay_l
+    if kw == "night":
+        if "night" not in hay_l and "dark" not in hay_l:
+            return False
+        luma = _frame_mean_luma(frame_path)
+        if luma is not None and luma > 85.0:
+            return False
+        return True
+    if kw == "day":
+        if "night" in hay_l:
+            return False
+        if "storm" in hay_l and not any(ok in hay_l for ok in ("poststorm", "post_storm", "dustyday", "clear")):
+            return False
+        if not any(tok in hay_l for tok in ("day", "noon", "clear", "sun", "poststorm", "dustyday")):
+            return False
+        luma = _frame_mean_luma(frame_path)
+        if luma is not None and luma < 32.0:
+            return False
+        return True
+    if kw == "dusk":
+        return any(tok in hay_l for tok in ("dusk", "sunset", "dawn"))
+    return kw in hay_l
+
+
 def _pack_image(src: Path, dest: Path, *, max_width: int, quality: int) -> tuple[int, int]:
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -441,7 +482,7 @@ def build_aesthetic_pack(
                     if ph_key:
                         seen_ui_phases.add(ph_key)
 
-    # 5. Layer B (part 2): Distinct lighting / weather frames (day, dusk, night, storm)
+    # 5. Layer B (part 2): Distinct lighting / weather frames (storm, night, dusk, day)
     for kw, slot_name in (
         ("storm", "storm_lighting"),
         ("night", "night_lighting"),
@@ -454,10 +495,24 @@ def build_aesthetic_pack(
             (
                 r
                 for r in reversed(step_records)
-                if kw in f"{r['phase']} {r['path'].stem}".lower() and r["path"] not in seen_paths
+                if r["path"] not in seen_paths
+                and _matches_lighting_slot(f"{r['phase']} {r['path'].stem}", kw, r["path"])
             ),
             None,
         )
+        if match is None and kw == "storm" and sweep_sheets:
+            sweep_step = _extract_step_num(sweep_sheets[0])
+            if sweep_step is not None:
+                match = next(
+                    (
+                        r
+                        for r in reversed(step_records)
+                        if r["path"] not in seen_paths
+                        and r["step"] == sweep_step - 1
+                        and r["action"] == "wait"
+                    ),
+                    None,
+                )
         if match:
             _add(
                 match["path"],

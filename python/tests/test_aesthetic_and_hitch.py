@@ -318,3 +318,57 @@ def test_play_cli_aesthetic_pack_offline(tmp_path: Path, capsys: pytest.CaptureF
     assert "EXIT_GATE: PASS" in rubric
     assert "P0" in rubric
     assert "Dark basalt" in rubric
+
+
+def test_aesthetic_pack_does_not_mislabel_poststorm_as_storm(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    play_dir = tmp_path / "play_r3"
+    play_dir.mkdir(parents=True)
+
+    f1 = play_dir / "step_001_look.jpg"
+    f2 = play_dir / "step_002_click.jpg"
+    f_night = play_dir / "step_015_wait.jpg"
+    f_storm = play_dir / "step_017_wait.jpg"
+    f_post = play_dir / "step_020_wait.jpg"
+
+    f1.write_bytes(_make_jpeg((110, 90, 75), size=(640, 360)))
+    f2.write_bytes(_make_jpeg((140, 100, 70), size=(640, 360)))
+    f_night.write_bytes(_make_jpeg((22, 26, 38), size=(640, 360)))       # dark night luma ~26
+    f_storm.write_bytes(_make_jpeg((135, 92, 62), size=(640, 360)))      # burnt ochre storm
+    f_post.write_bytes(_make_jpeg((155, 112, 82), size=(640, 360)))      # bright post-storm day
+
+    (play_dir / "journal.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps({"kind": "step", "step": 1, "action": "look", "frame_path": str(f1), "reflectionReasons": []}),
+                json.dumps({"kind": "step", "step": 2, "action": "click", "frame_path": str(f2), "reflectionReasons": ["phase_shift"]}),
+                json.dumps({"kind": "step", "step": 15, "action": "wait", "frame_path": str(f_night), "reflectionReasons": []}),
+                json.dumps({"kind": "step", "step": 17, "action": "wait", "frame_path": str(f_storm), "reflectionReasons": []}),
+                json.dumps({"kind": "step", "step": 20, "action": "wait", "frame_path": str(f_post), "reflectionReasons": []}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (play_dir / "memory.json").write_text(
+        json.dumps(
+            {
+                "episodes": [
+                    {"episode_id": 1, "step_start": 1, "step_end": 2, "phase": "Sol1_Opening"},
+                    {"episode_id": 2, "step_start": 15, "step_end": 15, "phase": "Sol2_Night"},
+                    {"episode_id": 3, "step_start": 17, "step_end": 17, "phase": "Sol4_DustStorm"},
+                    {"episode_id": 4, "step_start": 20, "step_end": 20, "phase": "Sol5_PostStorm_DustyDay"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    rc = cli_main(["play", "aesthetic-pack", "--out", str(play_dir), "--stage", "p0", "--json"])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    manifest = json.loads(Path(out["manifestPath"]).read_text(encoding="utf-8"))
+    by_slot = {item["slot"]: item for item in manifest["frames"]}
+    assert by_slot["storm_lighting"]["step"] == 17
+    assert by_slot["night_lighting"]["step"] == 15
+    assert by_slot["day_lighting"]["step"] == 20
+
