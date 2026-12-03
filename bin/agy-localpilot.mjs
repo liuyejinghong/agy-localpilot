@@ -34,14 +34,14 @@ import {
 } from '../core/preflight.mjs';
 import { createRunStore } from '../core/store.mjs';
 
-const USAGE = `agy-localpilot v${readPluginVersion()} - Zero-idle-overhead game playtesting pilot
+const USAGE = `agy-localpilot v${readPluginVersion()} (PilotForge · 领航工坊) - Zero-idle-overhead game playtesting pilot
 
 Usage:
   agy-localpilot doctor [--force] [--json]
   agy-localpilot tier [best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
   agy-localpilot start [--tier best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
   agy-localpilot run --harness <harness.py[:symbol]> [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--resume] [--no-decision] [--json] [extra args...]
-  agy-localpilot play <look|click|hover|drag|scroll|key|type|wait|sweep|reflect|memory|audit|aesthetic-pack|critique> [--bridge-json <path>|--project <dir>] [--grid] [--out <dir>] [--json] ...
+  agy-localpilot play <look|click|hover|drag|scroll|key|type|wait|sweep|reflect|memory|audit|aesthetic-pack|critique|profile-hitches|flip-gate> [--bridge-json <path>|--project <dir>] [--grid] [--out <dir>] [--json] ...
   agy-localpilot probe [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--json] [extra args...]
   agy-localpilot regress [--project <dir>] [--suite <suite.py[:symbol]>] [--budget <sec>] [--json] [extra args...]
   agy-localpilot stop [--colab] [--session <name>] [--all] [--json]
@@ -263,7 +263,15 @@ async function cmdStart(argv) {
 
   const existing = await fetchDecisionHealth();
   if (existing.online) {
-    const res = { ok: true, alreadyRunning: true, url: getDecisionUrl(), health: existing.data };
+    let synced = null;
+    if (opts.tier || opts.host) {
+      const cfgNow = readConfig();
+      synced = await syncDecisionTier({
+        selectedTier: cfgNow.selectedTier,
+        executionHost: cfgNow.executionHost,
+      });
+    }
+    const res = { ok: true, alreadyRunning: true, url: getDecisionUrl(), health: existing.data, synced };
     process.stdout.write(opts.json ? JSON.stringify(res, null, 2) + '\n' : `Decision service already online at ${res.url}\n`);
     return 0;
   }
@@ -320,8 +328,8 @@ function delegateToPythonRaw(subcmd, argv) {
   const existingPyPath = process.env.PYTHONPATH || '';
   const pythonPath = existingPyPath ? `${pyRoot}:${existingPyPath}` : pyRoot;
 
+  // Inherit caller's process.cwd() so relative CLI paths (--ref/--test/--out/--bridge-json) resolve naturally
   const res = spawnSync(pyBin, ['-m', 'localpilot.cli', subcmd, ...argv], {
-    cwd: pyRoot,
     env: {
       ...process.env,
       PYTHONPATH: pythonPath,
@@ -329,50 +337,19 @@ function delegateToPythonRaw(subcmd, argv) {
     },
     stdio: 'inherit',
   });
+  if (res.error) {
+    process.stderr.write(`Error spawning ${pyBin}: ${res.error.message}\n`);
+    return 1;
+  }
   return res.status ?? 1;
 }
 
 function delegateToPythonCli(subcmd, argv) {
-  const { opts, positionals, passthrough } = parseArgs(argv, {
-    valueFlags: ['harness', 'project', 'bridge-json', 'mode', 'suite', 'budget'],
-    boolFlags: ['resume', 'no-decision', 'fail-on-blocker', 'no-fail-on-blocker', 'json', 'help'],
-    passUnknown: true,
-  });
-  if (opts.help) {
+  if (argv.includes('--help') || argv.includes('-h')) {
     process.stdout.write(USAGE);
     return 0;
   }
-
-  const venvPy = getPythonVenvBin();
-  const pyBin = existsSync(venvPy) ? venvPy : 'python3';
-  const pyRoot = join(PLUGIN_ROOT, 'python');
-  const existingPyPath = process.env.PYTHONPATH || '';
-  const pythonPath = existingPyPath ? `${pyRoot}:${existingPyPath}` : pyRoot;
-
-  const pyArgs = ['-m', 'localpilot.cli', subcmd];
-  if (opts.harness) pyArgs.push('--harness', opts.harness);
-  if (opts.project) pyArgs.push('--project', opts.project);
-  if (opts['bridge-json']) pyArgs.push('--bridge-json', opts['bridge-json']);
-  if (opts.mode) pyArgs.push('--mode', opts.mode);
-  if (opts.suite) pyArgs.push('--suite', opts.suite);
-  if (opts.budget) pyArgs.push('--budget', opts.budget);
-  if (opts.resume) pyArgs.push('--resume');
-  if (opts['no-decision']) pyArgs.push('--no-decision');
-  if (opts['fail-on-blocker']) pyArgs.push('--fail-on-blocker');
-  if (opts['no-fail-on-blocker']) pyArgs.push('--no-fail-on-blocker');
-  if (opts.json) pyArgs.push('--json');
-  pyArgs.push(...positionals, ...passthrough);
-
-  const res = spawnSync(pyBin, pyArgs, {
-    cwd: pyRoot,
-    env: {
-      ...process.env,
-      PYTHONPATH: pythonPath,
-      AGY_LOCALPILOT_CACHE_DIR: getCacheDir(),
-    },
-    stdio: 'inherit',
-  });
-  return res.status ?? 1;
+  return delegateToPythonRaw(subcmd, argv);
 }
 
 async function cmdStop(argv) {
@@ -384,7 +361,10 @@ async function cmdStop(argv) {
     process.stdout.write(USAGE);
     return 0;
   }
-  const colabRes = await stopColabSessions({ sessionName: opts.session || '' });
+  const shouldStopColab = Boolean(opts.colab || opts.all || opts.session);
+  const colabRes = shouldStopColab
+    ? await stopColabSessions({ sessionName: opts.session || '' })
+    : { ok: true, skipped: true, output: 'skipped (pass --colab or --all to stop Colab VMs)' };
   let serverStopped = false;
   if (opts.all || !opts.colab) {
     try {

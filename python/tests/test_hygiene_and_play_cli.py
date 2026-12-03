@@ -328,3 +328,74 @@ def test_play_cli_critique_dry_run_works_offline_without_bridge(tmp_path: Path, 
     assert str(img_path.resolve()) in cmd
     assert str(img_path2.resolve()) in cmd
     assert "--model" not in cmd
+
+
+def test_run_hygiene_audit_fails_closed_on_dead_bridge() -> None:
+    """If core bridge probes raise BridgeError, run_hygiene_audit MUST return passed=False."""
+    from localpilot.runtime.bridge_client import BridgeError
+
+    class _DeadBridge:
+        def ui_audit(self, **_kw):
+            raise BridgeError("timeout")
+
+        def ui_snapshot(self):
+            raise BridgeError("timeout")
+
+        def capture(self, **_kw):
+            raise BridgeError("timeout")
+
+        def telemetry(self, include_findings=True):
+            raise BridgeError("timeout")
+
+    res = run_hygiene_audit(_DeadBridge())  # type: ignore[arg-type]
+    assert res["passed"] is False
+    assert any(b.get("signature") == "audit:bridge_probe_failed" for b in res["blockers"])
+
+
+def test_run_hygiene_audit_preserves_visual_blocker_and_warnings() -> None:
+    """Non-script visual_ui blockers stay blockers and warning findings are not dropped."""
+
+    class _Cap:
+        jpeg = b""
+        width = 0
+        height = 0
+        t = 0.0
+        frame = 0
+
+    class _FindingsBridge:
+        def ui_audit(self, **_kw):
+            return {}
+
+        def ui_snapshot(self):
+            return {"elements": []}
+
+        def capture(self, **_kw):
+            return _Cap()
+
+        def telemetry(self, include_findings=True):
+            return {
+                "telemetry": {"fps": 60.0, "maxHitchMs": 16.0},
+                "findings": [
+                    {"category": "visual_ui", "severity": "blocker", "signature": "visual_ui:nan_transform:Rover", "summary": "NaN transform"},
+                    {"category": "script_error", "severity": "warning", "signature": "script:log_error", "summary": "Debug.LogError"},
+                ],
+                "hitchFrames": [],
+            }
+
+    res = run_hygiene_audit(_FindingsBridge())  # type: ignore[arg-type]
+    assert res["passed"] is False
+    assert any(b.get("signature") == "visual_ui:nan_transform:Rover" for b in res["blockers"])
+    assert any(w.get("signature") == "script:log_error" for w in res["warnings"])
+
+
+def test_localpilot_cli_imports_without_numpy_or_pil() -> None:
+    """Stdlib-only CLI import must not fail when numpy/PIL are unavailable."""
+    import subprocess
+
+    code = (
+        "import sys; sys.modules['numpy'] = None; sys.modules['PIL'] = None; "
+        "import localpilot.cli; print('IMPORT_OK')"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert "IMPORT_OK" in proc.stdout

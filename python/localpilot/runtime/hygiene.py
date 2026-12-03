@@ -1,171 +1,23 @@
-"""Deterministic visual, UI, 3D-clearance, and performance hygiene audits + 0..1000 grid overlay."""
+"""Deterministic UI/UX anti-slop, stall detection, and master hygiene audit orchestrator.
+
+Re-exports pixel analysis (`pixel_ops`) and CSV hitch correlation (`hitch_csv`) for full
+backward compatibility with existing callers and tests.
+"""
 
 from __future__ import annotations
 
-import csv
-import datetime as dt
-import io
-import json
-import math
-import re
 from pathlib import Path
 from typing import Any, Sequence
 
 from .bridge_client import BridgeClient, BridgeError
-
-
-def _try_import_pil_numpy() -> tuple[Any, Any, Any] | None:
-    try:
-        from PIL import Image, ImageDraw
-        import numpy as np
-
-        return Image, ImageDraw, np
-    except Exception:
-        return None
-
-
-def analyze_frame_pixels(image_bytes: bytes, *, phase: str = "day") -> dict[str, Any]:
-    """Compute deterministic luminance, overexposure (Bloom blowout), and magenta-shader metrics."""
-    if not image_bytes:
-        return {"available": False, "error": "empty image bytes", "violations": []}
-
-    deps = _try_import_pil_numpy()
-    if deps is None:
-        return {"available": False, "error": "PIL/numpy not installed", "violations": []}
-
-    Image, _, np = deps
-    try:
-        with Image.open(io.BytesIO(image_bytes)) as img:
-            rgb = img.convert("RGB")
-            w, h = rgb.size
-            arr = np.asarray(rgb, dtype=np.float32)
-    except Exception as exc:
-        return {"available": False, "error": f"image decode failed: {exc}", "violations": []}
-
-    r = arr[:, :, 0]
-    g = arr[:, :, 1]
-    b = arr[:, :, 2]
-    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-    mean_lum = float(lum.mean())
-    dark_ratio = float((lum < 12.0).mean())
-    white_ratio = float(((r > 250.0) & (g > 250.0) & (b > 250.0)).mean())
-    magenta_ratio = float(((r > 220.0) & (g < 40.0) & (b > 220.0)).mean())
-
-    phase_norm = (phase or "day").strip().lower()
-    violations: list[dict[str, Any]] = []
-
-    if phase_norm == "day" and mean_lum < 25.0:
-        violations.append(
-            {
-                "severity": "blocker",
-                "signature": "pixel:day_too_dark",
-                "summary": f"Daytime frame too dark (meanLuminance={mean_lum:.1f} < 25.0)",
-            }
-        )
-    elif phase_norm == "night" and mean_lum < 12.0:
-        violations.append(
-            {
-                "severity": "blocker",
-                "signature": "pixel:night_dead_black",
-                "summary": f"Night frame dead-black (meanLuminance={mean_lum:.1f} < 12.0)",
-            }
-        )
-
-    if white_ratio > 0.20:
-        violations.append(
-            {
-                "severity": "blocker",
-                "signature": "pixel:bloom_blowout",
-                "summary": f"Overexposed white blowout ({white_ratio * 100:.1f}% pixels > 250 RGB)",
-            }
-        )
-
-    if magenta_ratio > 0.002:
-        violations.append(
-            {
-                "severity": "blocker",
-                "signature": "pixel:missing_shader_magenta",
-                "summary": f"Missing-shader magenta pixels detected ({magenta_ratio * 100:.2f}%)",
-            }
-        )
-
-    return {
-        "available": True,
-        "phase": phase_norm,
-        "width": w,
-        "height": h,
-        "meanLuminance": round(mean_lum, 2),
-        "darkPixelRatio": round(dark_ratio, 4),
-        "overexposedWhiteRatio": round(white_ratio, 4),
-        "magentaRatio": round(magenta_ratio, 5),
-        "violations": violations,
-    }
-
-
-def compute_frame_diff_pct(before_bytes: bytes, after_bytes: bytes) -> float | None:
-    """Return percentage (0..100) of pixels with L1 RGB delta > 18 between before/after frames."""
-    if not before_bytes or not after_bytes:
-        return None
-    deps = _try_import_pil_numpy()
-    if deps is None:
-        return None
-    Image, _, np = deps
-    try:
-        with Image.open(io.BytesIO(before_bytes)) as im_a, Image.open(io.BytesIO(after_bytes)) as im_b:
-            a = np.asarray(im_a.convert("RGB").resize((320, 180)), dtype=np.int16)
-            b = np.asarray(im_b.convert("RGB").resize((320, 180)), dtype=np.int16)
-        delta = np.abs(a - b).sum(axis=2)
-        return round(float((delta > 18).mean() * 100.0), 2)
-    except Exception:
-        return None
-
-
-def draw_coord_grid(image_bytes: bytes, out_path: Path | str) -> bool:
-    """Draw a subtle 0..1000 normalized coordinate grid (major lines every 100) for LLM aiming."""
-    if not image_bytes:
-        return False
-    deps = _try_import_pil_numpy()
-    if deps is None:
-        return False
-    Image, ImageDraw, _ = deps
-    try:
-        with Image.open(io.BytesIO(image_bytes)) as base:
-            rgba = base.convert("RGBA")
-            w, h = rgba.size
-            overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-            draw = ImageDraw.Draw(overlay)
-
-            # Minor 50-unit ticks (very faint) and major 100-unit lines
-            for step in range(50, 1000, 50):
-                is_major = (step % 100) == 0
-                x = int(round(w * step / 1000.0))
-                y = int(round(h * step / 1000.0))
-                color = (0, 240, 255, 85) if is_major else (0, 240, 255, 32)
-                draw.line([(x, 0), (x, h)], fill=color, width=1)
-                draw.line([(0, y), (w, y)], fill=color, width=1)
-
-                if is_major:
-                    label = str(step)
-                    # Top edge pill
-                    draw.rectangle([(x - 16, 2), (x + 18, 18)], fill=(0, 0, 0, 175))
-                    draw.text((x - 12, 4), label, fill=(0, 255, 255, 255))
-                    # Left edge pill
-                    draw.rectangle([(2, y - 8), (34, y + 8)], fill=(0, 0, 0, 175))
-                    draw.text((5, y - 6), label, fill=(0, 255, 255, 255))
-
-            merged = Image.alpha_composite(rgba, overlay).convert("RGB")
-            dest = Path(out_path)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            fmt = "PNG" if dest.suffix.lower() == ".png" else "JPEG"
-            if fmt == "JPEG":
-                merged.save(dest, format="JPEG", quality=88)
-            else:
-                merged.save(dest, format="PNG")
-            return True
-    except Exception:
-        return False
-
+from .hitch_csv import attribute_frame_hitches, discover_frames_csv  # noqa: F401
+from .pixel_ops import (  # noqa: F401
+    analyze_frame_pixels,
+    build_contact_sheet,
+    compute_frame_diff_pct,
+    draw_coord_grid,
+)
+from .profiler_sql import discover_hitch_profile_report, query_perfetto_hitches  # noqa: F401
 
 _MODAL_OR_LOG_TOKENS = (
     "briefing",
@@ -195,7 +47,7 @@ def analyze_ui_ux_hygiene(
     max_hud_text_chars: int = 48,
     min_dup_disabled: int = 2,
 ) -> dict[str, Any]:
-    """Detect deterministic UI/UX anti-patterns: duplicate disabled buttons & permanent HUD prose walls."""
+    """Detect deterministic UI/UX anti-patterns: duplicate disabled buttons, HUD prose walls, sibling overlaps."""
     if not elements:
         return {
             "available": True,
@@ -228,7 +80,6 @@ def analyze_ui_ux_hygiene(
         else:
             enabled_by_parent[parent] = enabled_by_parent.get(parent, 0) + 1
 
-    # Group 1: identical normalized text or identical secondary explanation line (>= 8 chars)
     by_reason: dict[str, list[dict[str, Any]]] = {}
     for btn in disabled_buttons:
         raw_text = str(btn.get("text") or "").strip()
@@ -265,7 +116,6 @@ def analyze_ui_ux_hygiene(
                 }
             )
 
-    # Group 2: sibling disabled-button cluster fallback (e.g. subtitle in 2nd TMP_Text child)
     for parent, btns in disabled_by_parent.items():
         if len(btns) < min_dup_disabled:
             continue
@@ -301,15 +151,8 @@ def analyze_ui_ux_hygiene(
         ident = f"{el.get('name', '')} {el.get('path', '')}".lower()
         if any(tok in ident for tok in _MODAL_OR_LOG_TOKENS):
             continue
-        is_prose = (
-            len(text) >= max_hud_text_chars
-            and (
-                len(text) >= 65
-                or "。" in text
-                or "；" in text
-                or ". " in text
-                or text.count("·") >= 2
-            )
+        is_prose = len(text) >= max_hud_text_chars and (
+            len(text) >= 65 or "。" in text or "；" in text or ". " in text or text.count("·") >= 2
         )
         if is_prose:
             hud_prose_count += 1
@@ -318,13 +161,11 @@ def analyze_ui_ux_hygiene(
                 {
                     "severity": "warning",
                     "signature": f"ui_ux:hud_prose_wall:{el.get('name', 'unknown')}",
-                    "summary": (
-                        f"Permanent HUD text wall in {el.get('name')} ({len(text)} chars): '{snippet}'"
-                    ),
+                    "summary": f"Permanent HUD text wall in {el.get('name')} ({len(text)} chars): '{snippet}'",
                 }
             )
 
-    # Check C: Sibling normalized-rect overlap (same parent container, requires positive nw/nh)
+    # Check C: Sibling normalized-rect overlap (supports same-name clones via index)
     by_parent: dict[str, list[dict[str, Any]]] = {}
     for el in visible_els:
         nw = float(el.get("nw") or 0.0)
@@ -337,29 +178,25 @@ def analyze_ui_ux_hygiene(
             continue
         by_parent.setdefault(parent, []).append(el)
 
-    seen_sib_pairs: set[tuple[str, str]] = set()
-    for _, siblings in by_parent.items():
+    seen_sib_pairs: set[tuple[str, str, str]] = set()
+    for parent, siblings in by_parent.items():
         if len(siblings) < 2:
             continue
         for i in range(len(siblings)):
             a = siblings[i]
             ax = float(a.get("nx", a.get("cx", 0.0)) or 0.0)
             ay = float(a.get("ny", a.get("cy", 0.0)) or 0.0)
-            aw = float(a.get("nw") or 0.0)
-            ah = float(a.get("nh") or 0.0)
+            aw, ah = float(a.get("nw") or 0.0), float(a.get("nh") or 0.0)
             ax1, ax2 = ax - aw * 0.5, ax + aw * 0.5
             ay1, ay2 = ay - ah * 0.5, ay + ah * 0.5
             a_area = max(1e-9, aw * ah)
-            a_name = str(a.get("name") or "el")
+            a_name = str(a.get("name") or f"el_{i}")
             for j in range(i + 1, len(siblings)):
                 b = siblings[j]
-                b_name = str(b.get("name") or "el")
-                if a_name == b_name:
-                    continue
+                b_name = str(b.get("name") or f"el_{j}")
                 bx = float(b.get("nx", b.get("cx", 0.0)) or 0.0)
                 by = float(b.get("ny", b.get("cy", 0.0)) or 0.0)
-                bw = float(b.get("nw") or 0.0)
-                bh = float(b.get("nh") or 0.0)
+                bw, bh = float(b.get("nw") or 0.0), float(b.get("nh") or 0.0)
                 bx1, bx2 = bx - bw * 0.5, bx + bw * 0.5
                 by1, by2 = by - bh * 0.5, by + bh * 0.5
                 iw = min(ax2, bx2) - max(ax1, bx1)
@@ -368,17 +205,14 @@ def analyze_ui_ux_hygiene(
                     continue
                 ratio = (iw * ih) / min(a_area, max(1e-9, bw * bh))
                 if ratio >= 0.05:
-                    pair_key = (min(a_name, b_name), max(a_name, b_name))
+                    pair_key = (parent, min(a_name, b_name), max(a_name, b_name))
                     if pair_key not in seen_sib_pairs:
                         seen_sib_pairs.add(pair_key)
                         violations.append(
                             {
                                 "severity": "warning",
-                                "signature": f"ui_ux:sibling_overlap:{pair_key[0]}:{pair_key[1]}",
-                                "summary": (
-                                    f"Sibling UI rects overlap ({ratio * 100:.1f}%): "
-                                    f"{pair_key[0]} and {pair_key[1]}"
-                                ),
+                                "signature": f"ui_ux:sibling_overlap:{pair_key[1]}:{pair_key[2]}",
+                                "summary": f"Sibling UI rects overlap ({ratio * 100:.1f}%): {pair_key[1]} and {pair_key[2]}",
                             }
                         )
 
@@ -390,52 +224,6 @@ def analyze_ui_ux_hygiene(
         "totalVisibleTextChars": total_text_chars,
         "violations": violations,
     }
-
-
-def build_contact_sheet(
-    frames: Sequence[bytes],
-    labels: Sequence[str],
-    out_path: Path | str,
-    *,
-    cols: int = 2,
-    tile_size: tuple[int, int] = (960, 540),
-) -> bool:
-    """Stitch multiple captured JPEG frames into one labeled comparison contact sheet."""
-    valid = [(raw, labels[i] if i < len(labels) else f"frame_{i}") for i, raw in enumerate(frames) if raw]
-    if not valid:
-        return False
-    deps = _try_import_pil_numpy()
-    if deps is None:
-        return False
-    Image, ImageDraw, _ = deps
-    try:
-        cols = max(1, int(cols))
-        rows = math.ceil(len(valid) / cols)
-        tw, th = int(tile_size[0]), int(tile_size[1])
-        sheet = Image.new("RGB", (cols * tw, rows * th), (14, 16, 20))
-        draw = ImageDraw.Draw(sheet)
-
-        for idx, (raw, label) in enumerate(valid):
-            r = idx // cols
-            c = idx % cols
-            ox, oy = c * tw, r * th
-            with Image.open(io.BytesIO(raw)) as im:
-                tile = im.convert("RGB").resize((tw, th))
-            sheet.paste(tile, (ox, oy))
-            pill_w = min(tw - 16, max(120, len(label) * 9 + 20))
-            draw.rectangle([(ox + 8, oy + 8), (ox + 8 + pill_w, oy + 32)], fill=(10, 14, 22))
-            draw.text((ox + 16, oy + 14), label, fill=(0, 255, 255))
-
-        dest = Path(out_path)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        fmt = "PNG" if dest.suffix.lower() == ".png" else "JPEG"
-        if fmt == "JPEG":
-            sheet.save(dest, format="JPEG", quality=88)
-        else:
-            sheet.save(dest, format="PNG")
-        return True
-    except Exception:
-        return False
 
 
 def detect_progress_stall(
@@ -498,257 +286,6 @@ def detect_progress_stall(
     return violations
 
 
-_ISO_FRAC_RE = re.compile(r"(\.\d{6})\d+")
-
-
-def _parse_iso_utc_ts(raw: str | None) -> float | None:
-    """Parse ISO-8601 UTC timestamps including 7-digit .NET fractional seconds."""
-    if not raw or not isinstance(raw, str):
-        return None
-    s = raw.strip()
-    if not s:
-        return None
-    s = _ISO_FRAC_RE.sub(r"\1", s)
-    if s.endswith("Z"):
-        s = s[:-1] + "+00:00"
-    try:
-        parsed = dt.datetime.fromisoformat(s)
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=dt.timezone.utc)
-        return parsed.timestamp()
-    except ValueError:
-        return None
-
-
-def discover_frames_csv(bridge_json_path: Path | str | None) -> Path | None:
-    """Auto-discover newest frames.csv from a standalone dev run directory containing bridge.json."""
-    if not bridge_json_path:
-        return None
-    try:
-        bp = Path(bridge_json_path).expanduser().resolve()
-    except OSError:
-        return None
-    # Typical layout: <run_dir>/evidence/bridge.json -> <run_dir>/allowed/run-data/performance/*/frames.csv
-    run_dir = bp.parent.parent if bp.parent.name == "evidence" else bp.parent
-    candidates: list[Path] = []
-    for pattern in (
-        "allowed/run-data/performance/*/frames.csv",
-        "allowed/run-data/performance/frames.csv",
-        "performance/*/frames.csv",
-        "performance/frames.csv",
-    ):
-        candidates.extend(p for p in run_dir.glob(pattern) if p.is_file())
-    if not candidates:
-        return None
-    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    return candidates[0]
-
-
-def attribute_frame_hitches(
-    frames_csv_path: Path | str | None,
-    journal_path: Path | str | None = None,
-    *,
-    run_json_path: Path | str | None = None,
-    bridge_started_at: float | None = None,
-    hitch_threshold_ms: float = 100.0,
-    startup_max_frame: int = 15,
-    startup_max_sec: float = 5.0,
-    action_pre_window_sec: float = 3.0,
-    action_post_window_sec: float = 1.0,
-) -> dict[str, Any]:
-    """Correlate frames.csv hitches (>threshold) against journal.jsonl actions & startup windows."""
-    if not frames_csv_path:
-        return {"available": False, "error": "no frames.csv path"}
-    csv_path = Path(frames_csv_path).expanduser()
-    if not csv_path.is_file():
-        return {"available": False, "error": f"frames.csv not found: {csv_path}"}
-
-    # 1. Determine run wall-clock start timestamp if available
-    run_started_ts: float | None = None
-    rj_path = Path(run_json_path).expanduser() if run_json_path else (csv_path.parent / "run.json")
-    if rj_path.is_file():
-        try:
-            rj_data = json.loads(rj_path.read_text(encoding="utf-8"))
-            if isinstance(rj_data, dict):
-                run_started_ts = _parse_iso_utc_ts(rj_data.get("started_at_utc") or rj_data.get("startedAtUtc"))
-        except (OSError, json.JSONDecodeError):
-            run_started_ts = None
-
-    # 2. Load journal steps (if present)
-    steps: list[dict[str, Any]] = []
-    j_path_str = ""
-    if journal_path:
-        jp = Path(journal_path).expanduser()
-        if jp.is_file():
-            j_path_str = str(jp)
-            try:
-                for line in jp.read_text(encoding="utf-8").splitlines():
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        rec = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if isinstance(rec, dict) and rec.get("kind") == "step":
-                        steps.append(rec)
-            except OSError:
-                steps = []
-
-    if run_started_ts is not None and steps:
-        alignment_mode = "run_json_utc"
-    elif bridge_started_at is not None and steps:
-        alignment_mode = "bridge_started_at"
-    elif steps and any(isinstance(s.get("t"), (int, float)) and float(s.get("t") or 0.0) > 0.0 for s in steps):
-        alignment_mode = "game_time_t"
-    else:
-        alignment_mode = "no_journal"
-
-    counts: dict[str, int] = {"startup": 0, "capture": 0, "action": 0, "steady_state": 0}
-    hitches: list[dict[str, Any]] = []
-    action_step_peaks: dict[int, dict[str, Any]] = {}
-    total_frames = 0
-    hitch_count = 0
-    max_hitch_ms = 0.0
-    steady_state_max_ms = 0.0
-
-    try:
-        with csv_path.open("r", encoding="utf-8", newline="") as fh:
-            reader = csv.DictReader(fh)
-            for row in reader:
-                total_frames += 1
-                raw_ms = row.get("frame_ms") or row.get("frameMs") or ""
-                if not raw_ms or raw_ms == "null":
-                    continue
-                try:
-                    frame_ms = float(raw_ms)
-                except ValueError:
-                    continue
-                if frame_ms > max_hitch_ms:
-                    max_hitch_ms = frame_ms
-                if frame_ms <= hitch_threshold_ms:
-                    continue
-
-                hitch_count += 1
-                raw_frame = row.get("frame") or row.get("Frame") or str(total_frames)
-                try:
-                    frame_num = int(float(raw_frame))
-                except ValueError:
-                    frame_num = total_frames
-                raw_t = row.get("time_s") or row.get("elapsedSec") or row.get("t") or "0"
-                try:
-                    time_s = float(raw_t)
-                except ValueError:
-                    time_s = 0.0
-
-                cause = "steady_state"
-                matched_step: dict[str, Any] | None = None
-                matched_delta: float | None = None
-
-                if frame_num <= startup_max_frame or time_s <= startup_max_sec:
-                    cause = "startup"
-                elif alignment_mode != "no_journal":
-                    if alignment_mode == "run_json_utc":
-                        hitch_ref = float(run_started_ts) + time_s  # type: ignore[arg-type]
-                        ref_key = "ts"
-                    elif alignment_mode == "bridge_started_at":
-                        hitch_ref = float(bridge_started_at) + time_s  # type: ignore[arg-type]
-                        ref_key = "ts"
-                    else:
-                        hitch_ref = time_s
-                        ref_key = "t"
-
-                    best_abs = float("inf")
-                    for st in steps:
-                        ref_val = st.get(ref_key)
-                        if not isinstance(ref_val, (int, float)):
-                            continue
-                        act = str(st.get("action") or "").lower()
-                        delta = hitch_ref - float(ref_val)
-                        if act == "sweep":
-                            pre, post, cand_cause = 15.0, action_post_window_sec, "capture"
-                        elif act == "look":
-                            pre, post, cand_cause = 2.0, 0.8, "capture"
-                        elif act == "wait":
-                            # Only attribute trailing capture at end of wait; mid-wait hitches stay steady_state
-                            pre, post, cand_cause = 1.5, 0.5, "capture"
-                        elif act in ("click", "hover", "drag", "scroll", "key", "type"):
-                            pre, post, cand_cause = action_pre_window_sec, action_post_window_sec, "action"
-                        else:
-                            continue
-
-                        if -pre <= delta <= post and abs(delta) < best_abs:
-                            best_abs = abs(delta)
-                            cause = cand_cause
-                            matched_step = st
-                            matched_delta = round(delta, 2)
-
-                counts[cause] += 1
-                if cause == "steady_state" and frame_ms > steady_state_max_ms:
-                    steady_state_max_ms = frame_ms
-
-                entry: dict[str, Any] = {
-                    "frame": frame_num,
-                    "timeSec": round(time_s, 3),
-                    "frameMs": round(frame_ms, 2),
-                    "cause": cause,
-                }
-                if matched_step is not None:
-                    step_num = int(matched_step.get("step") or 0)
-                    act_name = str(matched_step.get("action") or "")
-                    detail = str(matched_step.get("detail") or "")
-                    entry["step"] = step_num
-                    entry["action"] = act_name
-                    if detail:
-                        entry["detail"] = detail
-                    if matched_delta is not None:
-                        entry["deltaSec"] = matched_delta
-                    if cause == "action" and step_num > 0:
-                        prev = action_step_peaks.get(step_num)
-                        if prev is None or frame_ms > prev["maxMs"]:
-                            action_step_peaks[step_num] = {
-                                "step": step_num,
-                                "action": act_name,
-                                "detail": detail,
-                                "maxMs": round(frame_ms, 1),
-                                "count": (prev["count"] + 1) if prev else 1,
-                            }
-                        else:
-                            prev["count"] += 1
-
-                if len(hitches) < 50:
-                    hitches.append(entry)
-    except OSError as exc:
-        return {"available": False, "error": f"failed to read frames.csv: {exc}"}
-
-    action_steps_summary = [
-        f"step {v['step']} {v['action']}{(' ' + v['detail']) if v['detail'] else ''} ({v['maxMs']:.0f}ms)"
-        for _, v in sorted(action_step_peaks.items())
-    ]
-    action_clause = f" ({', '.join(action_steps_summary[:5])})" if action_steps_summary else ""
-    summary = (
-        f"{hitch_count} hitches >{hitch_threshold_ms:.0f}ms: "
-        f"{counts['startup']} startup, {counts['capture']} capture, "
-        f"{counts['action']} action{action_clause}, {counts['steady_state']} steady-state"
-    )
-
-    return {
-        "available": True,
-        "framesCsvPath": str(csv_path),
-        "journalPath": j_path_str,
-        "alignmentMode": alignment_mode,
-        "totalFrames": total_frames,
-        "thresholdMs": hitch_threshold_ms,
-        "hitchCount": hitch_count,
-        "maxHitchMs": round(max_hitch_ms, 2),
-        "steadyStateMaxHitchMs": round(steady_state_max_ms, 2),
-        "counts": counts,
-        "actionSteps": action_steps_summary,
-        "hitches": hitches,
-        "summary": summary,
-    }
-
-
 def run_hygiene_audit(
     bridge: BridgeClient,
     *,
@@ -764,10 +301,12 @@ def run_hygiene_audit(
     frames_csv_path: Path | str | None = None,
     journal_path: Path | str | None = None,
     bridge_started_at: float | None = None,
+    hitch_profile_report_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Run deterministic UI, pixel, telemetry/findings, hitch-attribution, and optional 3D clearance audit."""
     blockers: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
+    failed_core_probes: list[str] = []
 
     ui_args: dict[str, Any] = {}
     if forbidden_tokens:
@@ -777,6 +316,7 @@ def run_hygiene_audit(
     try:
         ui_audit = bridge.ui_audit(**ui_args)
     except BridgeError as exc:
+        failed_core_probes.append(f"ui_audit: {exc}")
         warnings.append({"signature": "audit:ui_audit_unavailable", "summary": str(exc)})
 
     for item in ui_audit.get("outOfBounds") or []:
@@ -821,8 +361,7 @@ def run_hygiene_audit(
             }
         )
     for item in ui_audit.get("textOverlaps") or []:
-        a_name = str(item.get("a", ""))
-        b_name = str(item.get("b", ""))
+        a_name, b_name = str(item.get("a", "")), str(item.get("b", ""))
         ov_x = float(item.get("overlapPxX") or 0.0)
         ov_y = float(item.get("overlapPxY") or 0.0)
         kind = str(item.get("kind") or "text_overlap")
@@ -844,9 +383,7 @@ def run_hygiene_audit(
                     "category": "visual_ui",
                     "severity": "warning",
                     "signature": f"ui_text_overlap:{a_name}:{b_name}",
-                    "summary": (
-                        f"TMP {kind} ({ov_x:.1f}x{ov_y:.1f}px) between {a_name} and {b_name}"
-                    ),
+                    "summary": f"TMP {kind} ({ov_x:.1f}x{ov_y:.1f}px) between {a_name} and {b_name}",
                 }
             )
     for item in ui_audit.get("overlaps") or []:
@@ -859,7 +396,6 @@ def run_hygiene_audit(
             }
         )
 
-    # Deterministic UI/UX anti-slop hygiene (duplicate disabled buttons, permanent HUD prose walls)
     ui_ux_audit: dict[str, Any] = {"available": False, "violations": []}
     try:
         snap = bridge.ui_snapshot()
@@ -870,7 +406,6 @@ def run_hygiene_audit(
     except BridgeError as exc:
         warnings.append({"signature": "audit:ui_snapshot_unavailable", "summary": str(exc)})
 
-    # HD capture + pixel audit
     frame_path_str = ""
     pixel_audit: dict[str, Any] = {"available": False, "violations": []}
     try:
@@ -895,9 +430,9 @@ def run_hygiene_audit(
                 else:
                     warnings.append(entry)
     except BridgeError as exc:
+        failed_core_probes.append(f"capture: {exc}")
         warnings.append({"signature": "audit:capture_failed", "summary": str(exc)})
 
-    # Optional 3D visual clearance audit
     bounds_audit: dict[str, Any] = {}
     if clearance_names:
         try:
@@ -914,18 +449,35 @@ def run_hygiene_audit(
         except BridgeError as exc:
             warnings.append({"signature": "audit:bounds_audit_unavailable", "summary": str(exc)})
 
-    # Telemetry + bridge anomaly findings
+    # Telemetry + bridge anomaly findings + top-level hitchFrames (matching LocalPilotBridgeHost.cs)
     telemetry_raw: dict[str, Any] = {}
     findings: list[dict[str, Any]] = []
+    raw_hitch_frames: list[Any] = []
     try:
         resp = bridge.telemetry(include_findings=True)
         if isinstance(resp, dict) and "telemetry" in resp:
             telemetry_raw = resp.get("telemetry") or {}
             findings = list(resp.get("findings") or [])
+            top_hf = resp.get("hitchFrames")
+            if isinstance(top_hf, list):
+                raw_hitch_frames = list(top_hf)
         elif isinstance(resp, dict):
             telemetry_raw = resp
+        if not raw_hitch_frames and isinstance(telemetry_raw.get("hitchFrames"), list):
+            raw_hitch_frames = list(telemetry_raw["hitchFrames"])
     except BridgeError as exc:
+        failed_core_probes.append(f"telemetry: {exc}")
         warnings.append({"signature": "audit:telemetry_failed", "summary": str(exc)})
+
+    if failed_core_probes:
+        blockers.append(
+            {
+                "category": "bridge_fault",
+                "severity": "blocker",
+                "signature": "audit:bridge_probe_failed",
+                "summary": f"Core bridge probe(s) failed ({len(failed_core_probes)}): {'; '.join(failed_core_probes)}",
+            }
+        )
 
     fps = telemetry_raw.get("fps")
     if isinstance(fps, (int, float)) and fps > 0 and fps < min_fps:
@@ -947,6 +499,24 @@ def run_hygiene_audit(
                 "summary": f"Max hitch {max_hitch:.1f}ms exceeded {max_hitch_ms:.1f}ms",
             }
         )
+
+    profiler_attribution: dict[str, Any] = {"available": False, "hitchFrames": []}
+    if raw_hitch_frames:
+        profiler_attribution["hitchFrames"] = raw_hitch_frames
+        profiler_attribution["available"] = True
+
+    if hitch_profile_report_path is not None:
+        prof_res = query_perfetto_hitches(
+            report_json_path=hitch_profile_report_path,
+            threshold_ms=min(100.0, float(max_hitch_ms)),
+        )
+        if prof_res.get("available"):
+            profiler_attribution = {**prof_res, "hitchFrames": profiler_attribution["hitchFrames"]}
+
+    culprit_suffix = ""
+    primary_culprit = profiler_attribution.get("primaryCulprit")
+    if isinstance(primary_culprit, dict) and primary_culprit.get("culpritSample"):
+        culprit_suffix = f" | {profiler_attribution.get('diagnosisSummary', '')}"
 
     hitch_attribution: dict[str, Any] = {"available": False}
     if frames_csv_path is not None:
@@ -971,7 +541,7 @@ def run_hygiene_audit(
                         "signature": "perf_leak:steady_state_hitch",
                         "summary": (
                             f"Unattributed steady-state hitches: {steady_cnt} frame(s) "
-                            f"(max {steady_max:.1f}ms). {hitch_attribution.get('summary', '')}"
+                            f"(max {steady_max:.1f}ms). {hitch_attribution.get('summary', '')}{culprit_suffix}"
                         ),
                     }
                 )
@@ -987,7 +557,6 @@ def run_hygiene_audit(
                 )
 
     for f in findings:
-        cat = str(f.get("category", ""))
         sev = str(f.get("severity", "warning"))
         sig = str(f.get("signature", ""))
         if sig == "perf_leak:frame_hitch_gt100ms" and hitch_attribution.get("available"):
@@ -996,9 +565,9 @@ def run_hygiene_audit(
             if int(h_counts.get("steady_state") or 0) == 0:
                 f["attributedOnly"] = True
                 continue
-        if cat == "script_error" and sev == "blocker":
+        if sev == "blocker":
             blockers.append(f)
-        elif sev == "blocker":
+        elif sev == "warning":
             warnings.append(f)
 
     return {
@@ -1013,6 +582,7 @@ def run_hygiene_audit(
         "boundsAudit": bounds_audit,
         "telemetry": telemetry_raw,
         "hitchAttribution": hitch_attribution,
+        "profilerAttribution": profiler_attribution,
         "findings": findings,
         "framePath": frame_path_str,
     }

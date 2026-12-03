@@ -487,3 +487,9 @@ class BridgeClient:
 
     def session(self, **args: Any) -> dict[str, Any]:
         return self.request("session", args).data
+
+    def profiler(self, *, action: str = "status", path: str | None = None) -> dict[str, Any]:
+        req: dict[str, Any] = {"action": str(action)}
+        if path is not None:
+            req["path"] = str(path)
+        return self.request("profiler", req).data

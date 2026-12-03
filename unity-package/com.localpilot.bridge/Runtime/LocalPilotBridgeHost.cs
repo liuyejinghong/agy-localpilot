@@ -40,6 +40,8 @@ namespace LocalPilot.Bridge
         private bool _paused;
         private float _savedTimeScale = 1f;
         private bool _disposed;
+        private bool _profilerRecordingActive;
+        private string _profilerLogPath = string.Empty;
 
         public static LocalPilotBridgeHost? Instance => _instance;
 
@@ -75,6 +77,13 @@ namespace LocalPilot.Bridge
             _server.Start();
             _media.Start(this);
 
+            string? envProfLog = Environment.GetEnvironmentVariable("LOCALPILOT_PROFILER_LOG");
+            if (!string.IsNullOrWhiteSpace(envProfLog))
+            {
+                if (!TryStartProfilerBinaryLog(envProfLog.Trim(), out string? profErr))
+                    Debug.LogWarning("[LocalPilot] Failed to start LOCALPILOT_PROFILER_LOG: " + profErr);
+            }
+
 #if UNITY_EDITOR
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
@@ -93,7 +102,7 @@ namespace LocalPilot.Bridge
             int frameCount = Time.frameCount;
 
             // 1. Frame timing sample (0 B GC)
-            _telemetry!.RecordFrame(unscaledDt);
+            _telemetry!.RecordFrame(unscaledDt, frameCount, gameTime);
 
             // 2. Release virtual inputs immediately if all clients disconnected (0 B GC)
             if (_server != null && _server.ConsumeAllClientsDisconnected())
@@ -239,6 +248,9 @@ namespace LocalPilot.Bridge
                         data.Comma();
                         data.WriteKey("findings");
                         _anomalies!.WriteAllFindingsArray(data);
+                        data.Comma();
+                        data.WriteKey("hitchFrames");
+                        _telemetry.WriteHitchFramesJson(data);
                         data.EndObject();
                     }
                     else
@@ -247,6 +259,9 @@ namespace LocalPilot.Bridge
                     }
                     return true;
                 }
+
+                case "profiler":
+                    return HandleProfilerOp(args, data, out error);
 
                 case "input":
                 {
@@ -335,7 +350,7 @@ namespace LocalPilot.Bridge
             w.WriteKeyInt("tcpPort", _server?.TcpPort ?? 0, true);
             w.Comma();
             w.WriteKey("capabilities");
-            w.WriteRaw("[\"uds\",\"tcp\",\"capture_jpeg\",\"hd_capture\",\"ring_buffer\",\"telemetry\",\"virtual_hands\",\"ui_probe\",\"ui_audit\",\"bounds_audit\",\"raycast_ui_act\",\"anomaly_detectors\",\"eval_field\",\"pause\",\"batch\",\"session\"]");
+            w.WriteRaw("[\"uds\",\"tcp\",\"capture_jpeg\",\"hd_capture\",\"ring_buffer\",\"telemetry\",\"virtual_hands\",\"ui_probe\",\"ui_audit\",\"bounds_audit\",\"raycast_ui_act\",\"anomaly_detectors\",\"eval_field\",\"pause\",\"batch\",\"session\",\"profiler_raw\",\"hitch_snapshots\"]");
             w.EndObject();
         }
 
@@ -426,7 +441,10 @@ namespace LocalPilot.Bridge
                 if (action == "stop" || action == "reset")
                     _media!.SetRecording(false);
                 if (action == "reset")
+                {
                     _anomalies!.Clear();
+                    _telemetry?.ResetHitchBuffer();
+                }
             }
 
             data.BeginObject();
@@ -540,6 +558,89 @@ namespace LocalPilot.Bridge
         }
 #endif
 
+        private bool _priorProfilerEnabled;
+
+        private bool TryStartProfilerBinaryLog(string rawPath, out string? error)
+        {
+            error = null;
+            try
+            {
+                if (_profilerRecordingActive)
+                    StopProfilerBinaryLog();
+
+                string fullPath = System.IO.Path.GetFullPath(rawPath);
+                if (!fullPath.EndsWith(".raw", StringComparison.OrdinalIgnoreCase))
+                    fullPath += ".raw";
+                string? dir = System.IO.Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrEmpty(dir))
+                    System.IO.Directory.CreateDirectory(dir);
+                _priorProfilerEnabled = UnityEngine.Profiling.Profiler.enabled;
+                UnityEngine.Profiling.Profiler.logFile = fullPath;
+                UnityEngine.Profiling.Profiler.enableBinaryLog = true;
+                UnityEngine.Profiling.Profiler.enabled = true;
+                _profilerRecordingActive = true;
+                _profilerLogPath = fullPath;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                _profilerRecordingActive = false;
+                return false;
+            }
+        }
+
+        private void StopProfilerBinaryLog()
+        {
+            if (!_profilerRecordingActive) return;
+            try
+            {
+                UnityEngine.Profiling.Profiler.enableBinaryLog = false;
+                UnityEngine.Profiling.Profiler.logFile = string.Empty;
+                UnityEngine.Profiling.Profiler.enabled = _priorProfilerEnabled;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[LocalPilot] StopProfilerBinaryLog warning: " + ex.Message);
+            }
+            finally
+            {
+                _profilerRecordingActive = false;
+            }
+        }
+
+        private bool HandleProfilerOp(JsonNode args, BridgeJsonWriter data, out string? error)
+        {
+            error = null;
+            string action = args.GetString("action", "status").ToLowerInvariant();
+            if (action == "start")
+            {
+                string path = args.GetString("path", string.Empty);
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    error = "profiler start requires non-empty 'path'";
+                    return false;
+                }
+                if (!TryStartProfilerBinaryLog(path, out error))
+                    return false;
+            }
+            else if (action == "stop")
+            {
+                StopProfilerBinaryLog();
+            }
+            else if (action != "status")
+            {
+                error = "Unknown profiler action: " + action;
+                return false;
+            }
+
+            data.BeginObject();
+            data.WriteKeyBool("active", _profilerRecordingActive, false);
+            data.WriteKeyString("path", _profilerLogPath, true);
+            data.EndObject();
+            return true;
+        }
+
         private void OnApplicationQuit() => ShutdownCleanly();
         private void OnDestroy() => ShutdownCleanly();
 
@@ -558,6 +659,8 @@ namespace LocalPilot.Bridge
                 Time.timeScale = _savedTimeScale > 0f ? _savedTimeScale : 1f;
                 _paused = false;
             }
+
+            StopProfilerBinaryLog();
 
             try { _hands?.Dispose(); } catch { }
             try { _media?.Dispose(); } catch { }

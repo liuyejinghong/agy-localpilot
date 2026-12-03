@@ -29,8 +29,12 @@ local = [
     "mlx>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "mlx-lm>=0.24.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
+perf = [
+    "flip-evaluator>=1.7",
+    "perfetto>=0.59.1",
+]
 all = [
-    "agy-localpilot[dev,cloud,local]",
+    "agy-localpilot[dev,cloud,local,perf]",
 ]
 
 [project.scripts]

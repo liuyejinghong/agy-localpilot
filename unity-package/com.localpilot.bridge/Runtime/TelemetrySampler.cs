@@ -24,6 +24,23 @@ namespace LocalPilot.Bridge
         public long BridgeGcBytes;
         public int SetPassCalls;
         public float MainThreadMs;
+        public float RenderThreadMs;
+        public long GcAllocFrameBytes;
+        public int DrawCalls;
+    }
+
+    internal struct HitchFrameRecord
+    {
+        public int Frame;
+        public float TimeSec;
+        public float FrameMs;
+        public float MainThreadMs;
+        public float RenderThreadMs;
+        public long GcAllocBytes;
+        public int GcCollectDelta;
+        public int DrawCalls;
+        public int SetPassCalls;
+        public float MonoUsedMb;
     }
 
     /// <summary>
@@ -32,20 +49,31 @@ namespace LocalPilot.Bridge
     internal sealed class TelemetrySampler : IDisposable
     {
         private const int WindowSize = 120;
+        private const int HitchRingCapacity = 64;
+        private const int HitchWarmupFrames = 10;
+        private const float HitchThresholdMs = 100f;
 
         private readonly float[] _frameMs = new float[WindowSize];
         private readonly float[] _frameMsScratch = new float[WindowSize];
         private readonly double[] _bridgeOverheadMs = new double[WindowSize];
         private readonly long[] _bridgeGcBytes = new long[WindowSize];
+        private readonly HitchFrameRecord[] _hitchRing = new HitchFrameRecord[HitchRingCapacity];
         private readonly List<GameObject> _rootCache = new List<GameObject>(256);
 
         private ProfilerRecorder _mainThreadRecorder;
+        private ProfilerRecorder _renderThreadRecorder;
         private ProfilerRecorder _gcUsedMemoryRecorder;
+        private ProfilerRecorder _gcAllocFrameRecorder;
         private ProfilerRecorder _totalReservedMemoryRecorder;
         private ProfilerRecorder _setPassCallsRecorder;
+        private ProfilerRecorder _drawCallsRecorder;
 
         private int _frameCursor;
         private int _frameCount;
+        private int _totalFramesSeen;
+        private int _lastGcGen0Count;
+        private int _hitchCursor;
+        private int _hitchCount;
         private int _bridgeCursor;
         private int _bridgeCount;
         private float _periodMaxHitchMs;
@@ -54,21 +82,78 @@ namespace LocalPilot.Bridge
 
         public TelemetrySampler()
         {
-            _mainThreadRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 15);
-            _gcUsedMemoryRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Used Memory");
-            _totalReservedMemoryRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Total Reserved Memory");
-            _setPassCallsRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
+            _mainThreadRecorder = StartRecorderSafe(ProfilerCategory.Internal, "Main Thread", 15);
+            _renderThreadRecorder = StartRecorderSafe(ProfilerCategory.Internal, "Render Thread", 15);
+            _gcUsedMemoryRecorder = StartRecorderSafe(ProfilerCategory.Memory, "GC Used Memory", 1);
+            _gcAllocFrameRecorder = StartRecorderSafe(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
+            _totalReservedMemoryRecorder = StartRecorderSafe(ProfilerCategory.Memory, "Total Reserved Memory", 1);
+            _setPassCallsRecorder = StartRecorderSafe(ProfilerCategory.Render, "SetPass Calls Count", 1);
+            _drawCallsRecorder = StartRecorderSafe(ProfilerCategory.Render, "Draw Calls Count", 1);
+            _lastGcGen0Count = GC.CollectionCount(0);
         }
 
+        private static ProfilerRecorder StartRecorderSafe(ProfilerCategory category, string name, int capacity)
+        {
+            try
+            {
+                return ProfilerRecorder.StartNew(category, name, capacity);
+            }
+            catch
+            {
+                return default;
+            }
+        }
+
+        private static long ReadRecorderNonNegative(ref ProfilerRecorder r)
+            => (r.Valid && r.Count > 0 && r.LastValue >= 0) ? r.LastValue : 0L;
+
+        public void ResetHitchBuffer()
+        {
+            _hitchCursor = 0;
+            _hitchCount = 0;
+            _periodMaxHitchMs = 0f;
+        }
+
+        /// <summary>Backward-compatible overload. Strictly 0 bytes managed allocation.</summary>
+        public void RecordFrame(float unscaledDeltaTimeSec) => RecordFrame(unscaledDeltaTimeSec, 0, 0f);
+
         /// <summary>Called once per Update(). Strictly 0 bytes managed allocation.</summary>
-        public void RecordFrame(float unscaledDeltaTimeSec)
+        public void RecordFrame(float unscaledDeltaTimeSec, int frameCount, float gameTime)
         {
             float ms = unscaledDeltaTimeSec * 1000f;
             if (!float.IsFinite(ms) || ms < 0f) ms = 0f;
             _frameMs[_frameCursor] = ms;
             _frameCursor = (_frameCursor + 1) % WindowSize;
             if (_frameCount < WindowSize) _frameCount++;
-            if (ms > _periodMaxHitchMs) _periodMaxHitchMs = ms;
+
+            _totalFramesSeen++;
+            if (_totalFramesSeen > HitchWarmupFrames && ms > _periodMaxHitchMs)
+                _periodMaxHitchMs = ms;
+
+            int gcNow = GC.CollectionCount(0);
+            int gcDelta = gcNow - _lastGcGen0Count;
+            if (gcDelta < 0) gcDelta = 0;
+            _lastGcGen0Count = gcNow;
+
+            if (_totalFramesSeen > HitchWarmupFrames && ms > HitchThresholdMs)
+            {
+                long gcUsed = ReadRecorderNonNegative(ref _gcUsedMemoryRecorder);
+                _hitchRing[_hitchCursor] = new HitchFrameRecord
+                {
+                    Frame = frameCount,
+                    TimeSec = gameTime,
+                    FrameMs = ms,
+                    MainThreadMs = (float)(ReadRecorderNonNegative(ref _mainThreadRecorder) * 1e-6),
+                    RenderThreadMs = (float)(ReadRecorderNonNegative(ref _renderThreadRecorder) * 1e-6),
+                    GcAllocBytes = ReadRecorderNonNegative(ref _gcAllocFrameRecorder),
+                    GcCollectDelta = gcDelta,
+                    DrawCalls = (int)ReadRecorderNonNegative(ref _drawCallsRecorder),
+                    SetPassCalls = (int)ReadRecorderNonNegative(ref _setPassCallsRecorder),
+                    MonoUsedMb = gcUsed > 0 ? gcUsed / (1024f * 1024f) : 0f
+                };
+                _hitchCursor = (_hitchCursor + 1) % HitchRingCapacity;
+                if (_hitchCount < HitchRingCapacity) _hitchCount++;
+            }
         }
 
         /// <summary>Called at the end of bridge Update(). Strictly 0 bytes managed allocation.</summary>
@@ -156,16 +241,19 @@ namespace LocalPilot.Bridge
             if (resetPeriodHitch)
                 _periodMaxHitchMs = 0f;
 
-            long gcUsed = _gcUsedMemoryRecorder.Valid ? _gcUsedMemoryRecorder.LastValue : 0;
+            long gcUsed = ReadRecorderNonNegative(ref _gcUsedMemoryRecorder);
             if (gcUsed <= 0) gcUsed = GC.GetTotalMemory(false);
             snap.MonoUsedMb = gcUsed / (1024f * 1024f);
 
-            long totalRes = _totalReservedMemoryRecorder.Valid ? _totalReservedMemoryRecorder.LastValue : 0;
+            long totalRes = ReadRecorderNonNegative(ref _totalReservedMemoryRecorder);
             if (totalRes <= 0) totalRes = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             snap.TotalAllocMb = totalRes / (1024f * 1024f);
 
-            snap.SetPassCalls = _setPassCallsRecorder.Valid ? (int)_setPassCallsRecorder.LastValue : 0;
-            snap.MainThreadMs = _mainThreadRecorder.Valid ? (float)(_mainThreadRecorder.LastValue * 1e-6) : 0f;
+            snap.SetPassCalls = (int)ReadRecorderNonNegative(ref _setPassCallsRecorder);
+            snap.DrawCalls = (int)ReadRecorderNonNegative(ref _drawCallsRecorder);
+            snap.MainThreadMs = (float)(ReadRecorderNonNegative(ref _mainThreadRecorder) * 1e-6);
+            snap.RenderThreadMs = (float)(ReadRecorderNonNegative(ref _renderThreadRecorder) * 1e-6);
+            snap.GcAllocFrameBytes = ReadRecorderNonNegative(ref _gcAllocFrameRecorder);
 
             snap.GoCount = _lastGoCount;
             snap.GcCount = GC.CollectionCount(0);
@@ -174,14 +262,11 @@ namespace LocalPilot.Bridge
             if (bCount > 0)
             {
                 double ohSum = 0.0;
-                long gcMin = long.MaxValue;
                 long gcSum = 0;
                 for (int i = 0; i < bCount; i++)
                 {
                     ohSum += _bridgeOverheadMs[i];
-                    long g = _bridgeGcBytes[i];
-                    gcSum += g;
-                    if (g < gcMin) gcMin = g;
+                    gcSum += _bridgeGcBytes[i];
                 }
                 snap.BridgeOverheadMs = (float)(ohSum / bCount);
                 // Report average per-frame bridge GC bytes over window (0 when all frames allocate 0 B).
@@ -206,7 +291,35 @@ namespace LocalPilot.Bridge
             w.WriteKeyInt("bridgeGcBytes", snap.BridgeGcBytes, true);
             w.WriteKeyInt("setPassCalls", snap.SetPassCalls, true);
             w.WriteKeyNumber("mainThreadMs", snap.MainThreadMs, true, 3);
+            w.WriteKeyNumber("renderThreadMs", snap.RenderThreadMs, true, 3);
+            w.WriteKeyInt("gcAllocFrameBytes", snap.GcAllocFrameBytes, true);
+            w.WriteKeyInt("drawCalls", snap.DrawCalls, true);
             w.EndObject();
+        }
+
+        public void WriteHitchFramesJson(BridgeJsonWriter w)
+        {
+            w.BeginArray();
+            int count = _hitchCount;
+            int start = (_hitchCursor - count + HitchRingCapacity) % HitchRingCapacity;
+            for (int i = 0; i < count; i++)
+            {
+                if (i > 0) w.Comma();
+                ref readonly HitchFrameRecord r = ref _hitchRing[(start + i) % HitchRingCapacity];
+                w.BeginObject();
+                w.WriteKeyInt("frame", r.Frame, false);
+                w.WriteKeyNumber("timeSec", r.TimeSec, true, 3);
+                w.WriteKeyNumber("frameMs", r.FrameMs, true, 2);
+                w.WriteKeyNumber("mainThreadMs", r.MainThreadMs, true, 2);
+                w.WriteKeyNumber("renderThreadMs", r.RenderThreadMs, true, 2);
+                w.WriteKeyInt("gcAllocBytes", r.GcAllocBytes, true);
+                w.WriteKeyInt("gcCollectDelta", r.GcCollectDelta, true);
+                w.WriteKeyInt("drawCalls", r.DrawCalls, true);
+                w.WriteKeyInt("setPassCalls", r.SetPassCalls, true);
+                w.WriteKeyNumber("monoUsedMb", r.MonoUsedMb, true, 2);
+                w.EndObject();
+            }
+            w.EndArray();
         }
 
         public void Dispose()
@@ -214,9 +327,12 @@ namespace LocalPilot.Bridge
             if (_disposed) return;
             _disposed = true;
             if (_mainThreadRecorder.Valid) _mainThreadRecorder.Dispose();
+            if (_renderThreadRecorder.Valid) _renderThreadRecorder.Dispose();
             if (_gcUsedMemoryRecorder.Valid) _gcUsedMemoryRecorder.Dispose();
+            if (_gcAllocFrameRecorder.Valid) _gcAllocFrameRecorder.Dispose();
             if (_totalReservedMemoryRecorder.Valid) _totalReservedMemoryRecorder.Dispose();
             if (_setPassCallsRecorder.Valid) _setPassCallsRecorder.Dispose();
+            if (_drawCallsRecorder.Valid) _drawCallsRecorder.Dispose();
             _rootCache.Clear();
         }
     }

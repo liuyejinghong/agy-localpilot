@@ -15,31 +15,22 @@ import shutil
 from pathlib import Path
 from typing import Any, Sequence
 
+from .media_utils import (
+    IMAGE_EXTS as _IMAGE_EXTS,
+    frame_mean_luma as _frame_mean_luma,
+    is_clean_image as _is_clean_image,
+    load_journal_steps as _load_journal_steps,
+    slug as _slug,
+)
+
 AESTHETIC_PACK_SCHEMA = "localpilot.aesthetic_pack.v1"
 
-_IMAGE_EXTS = frozenset({".jpg", ".jpeg", ".png", ".webp"})
 _STEP_NUM_RE = re.compile(r"step_(\d+)_", re.IGNORECASE)
-
-
-def _is_clean_image(path: Path) -> bool:
-    if not path.is_file():
-        return False
-    if path.suffix.lower() not in _IMAGE_EXTS:
-        return False
-    stem_l = path.stem.lower()
-    if stem_l.endswith("_grid") or "_grid_" in stem_l:
-        return False
-    return True
 
 
 def _extract_step_num(path: Path) -> int | None:
     m = _STEP_NUM_RE.search(path.name)
     return int(m.group(1)) if m else None
-
-
-def _slug(text: str) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9]+", "_", (text or "").strip().lower()).strip("_")
-    return cleaned[:28] or "frame"
 
 
 def _load_json_safe(path: Path) -> dict[str, Any]:
@@ -50,27 +41,6 @@ def _load_json_safe(path: Path) -> dict[str, Any]:
         return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
-
-
-def _load_journal_steps(play_dir: Path) -> list[dict[str, Any]]:
-    jp = play_dir / "journal.jsonl"
-    if not jp.is_file():
-        return []
-    steps: list[dict[str, Any]] = []
-    try:
-        for line in jp.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                rec = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(rec, dict) and rec.get("kind") == "step":
-                steps.append(rec)
-    except OSError:
-        return []
-    return steps
 
 
 def _resolve_clean_frame(raw_path: str | None, play_dir: Path) -> Path | None:
@@ -86,23 +56,10 @@ def _resolve_clean_frame(raw_path: str | None, play_dir: Path) -> Path | None:
         return None
     if _is_clean_image(p):
         return p.resolve()
-    # Fallback by filename inside play_dir if path moved
     local = play_dir / p.name
     if _is_clean_image(local):
         return local.resolve()
     return None
-
-
-def _frame_mean_luma(path: Path) -> float | None:
-    try:
-        from PIL import Image
-        import numpy as np
-
-        with Image.open(path) as im:
-            arr = np.asarray(im.convert("RGB").resize((160, 90)), dtype=np.float32)
-        return float((0.2126 * arr[:, :, 0] + 0.7152 * arr[:, :, 1] + 0.0722 * arr[:, :, 2]).mean())
-    except Exception:
-        return None
 
 
 def _matches_lighting_slot(hay: str, kw: str, frame_path: Path) -> bool:
@@ -561,12 +518,14 @@ def build_aesthetic_pack(
     if audit_frame_raw and len(selected) < max_n:
         af = _resolve_clean_frame(str(audit_frame_raw), src_dir)
         if af:
+            pixel_audit_data = audit_data.get("pixelAudit") or {}
+            audit_phase = str(pixel_audit_data.get("phase") or "final")
             _add(
                 af,
                 layer="terrain_lighting",
-                slot=f"audit_{audit_data.get('pixelAudit', {}).get('phase', 'final')}",
+                slot=f"audit_{audit_phase}",
                 step=_extract_step_num(af),
-                phase=str(audit_data.get("pixelAudit", {}).get("phase", "")),
+                phase=str(pixel_audit_data.get("phase") or ""),
                 caption="post-run audit frame",
             )
 
