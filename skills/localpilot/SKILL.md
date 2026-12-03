@@ -119,20 +119,26 @@ node "$AGY_LP" play wait 3.0 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --gr
 # 3. Multi-angle camera sweep + comparison contact sheet (exposes terrain seams & Z-fighting)
 node "$AGY_LP" play sweep --pattern full --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
 
-# 4. Coordinator post-run deterministic hygiene audit (UI bounds/overlaps/truncation/text tokens + UI/UX prose-wall & duplicate disabled buttons + pixel luminance/blowout/magenta + 3D clearance + FPS/hitch)
+# 4. SASH dual-timescale memory & active reflection (offline, no Unity connection required)
+node "$AGY_LP" play reflect --out "$PLAY_DIR" --phase "build_solar" --summary "Placed solar array; waiting for alloy delivery" --next-goal "Verify power grid rises before dusk" [--blocker "..."] [--dead-end "..."] [--bug "..."] --json
+node "$AGY_LP" play memory --out "$PLAY_DIR" --json
+
+# 5. Coordinator post-run deterministic hygiene audit (UI bounds/overlaps/truncation/text tokens + UI/UX prose-wall & duplicate disabled buttons + pixel luminance/blowout/magenta + 3D clearance + FPS/hitch + playtesterMemory)
 node "$AGY_LP" play audit --phase day --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
 
-# 5. Offline Tier-2 blind aesthetic critique (via agy-pi, no Unity connection required)
+# 6. Offline Tier-2 blind aesthetic critique (via agy-pi, no Unity connection required)
 node "$AGY_LP" play critique "$PLAY_DIR/step_001_look.jpg" "$PLAY_DIR/step_005_sweep_full_sheet.jpg" --preset full-director --json
 ```
 
 ### Subagent Model Routing (Antigravity Orchestrator/Executor vs `/swarm`)
 - **Default (Standard Execution Turn)**: In Antigravity **Orchestrator / Executor** mode (where the user configures the Executor model, e.g. `Gemini 4 Neon Medium`), spawn blind playtesters with `invoke_subagent(..., Model: "inherit")` (or omit `Model`) so the subagent natively inherits the user's Executor model. **Never force `Model: "flash"` when `inherit` already targets the desired Executor tier.**
+- **Model Requirements & Sweet Spot**: Blind playtesting via `play` requires multimodal vision + reliable `0..1000` grid grounding. **`Gemini 4 Neon (Medium)`** is the recommended speed/cost sweet spot because SASH `memoryBrief`, `deadEnds`, and `reflectionDue` directly offset medium-tier forgetting and zero-diff hallucinations. Avoid ultra-light models (`Hydrogen Low` / `flash_lite`) for blind playtesting; escalate to `Neon High` / `Carbon High` if subtle multi-system deadlocks repeat; keep Tier-2 `play critique` independent via `agy-pi`.
 - **Multi-Model A/B Contrast (`/swarm`)**: Reserve `swarm{action:"add", model:"..."}` strictly for explicit user-triggered `/swarm` sessions when pinning distinct models in parallel (e.g., comparing two specific model tiers on the same build).
 
 ### Mandatory Blind-Playtester Rules (Flywheel Checklist)
-1. **Multi-Angle Camera Sweep**: Always run `play sweep` and visually inspect `contactSheet` for terrain/collar seams, UV/normal breaks, Z-fighting, and angle-dependent lighting shifts.
-2. **Visual Symbol Zero-Guesswork Rule**: Every visible ground ring, tether, icon, or status badge must explain its meaning and gameplay impact within 3 seconds and stay consistent with inspector copy; unexplained, D-clipped, or contradictory shapes = automatic **P1**.
-3. **Anti-AI-Slop HUD Redlines**: Explicitly flag mixed 2D/3D icon styles, SaaS pricing-card chrome, green online status dots, permanent HUD prose walls, oversized bright yellow CTAs, progress-bar dividers slicing text, and duplicate disabled buttons.
-4. **Milestone Stall Attribution**: Never stop at "chapter goal incomplete" — classify whether the failure stems from a hard mechanic/code freeze (e.g. blackout halting queued builds), UI/UX misdirection, or overtuned countdown/economy.
-5. **Post-Run Merge**: After the playtester finishes, the coordinator runs `agy-localpilot play audit` (and `play critique` for Tier 2 sign-off) and merges deterministic findings with the playtester's first-person UX report.
+1. **SASH Dual-Timescale Memory & Active Reflection**: Every `play` action automatically updates `<PLAY_DIR>/memory.json` and returns `reflectionDue`, `reflectionReasons` (`periodic`, `no_progress`, `oscillation`, `phase_shift`), and `memoryBrief`. Whenever `reflectionDue: true`, STOP clicking for 1 turn, diagnose cause/effect from the latest frame + `memoryBrief`, and run `play reflect` (recording `--dead-end` for ineffective clicks/buttons and `--bug` for observed defects) before continuing. Keep only the latest 1–2 screenshots in active attention and rely on `memoryBrief` / `play memory` for long-horizon continuity.
+2. **Multi-Angle Camera Sweep**: Always run `play sweep` and visually inspect `contactSheet` for terrain/collar seams, UV/normal breaks, Z-fighting, and angle-dependent lighting shifts.
+3. **Visual Symbol Zero-Guesswork Rule**: Every visible ground ring, tether, icon, or status badge must explain its meaning and gameplay impact within 3 seconds and stay consistent with inspector copy; unexplained, D-clipped, or contradictory shapes = automatic **P1**.
+4. **Anti-AI-Slop HUD Redlines**: Explicitly flag mixed 2D/3D icon styles, SaaS pricing-card chrome, green online status dots, permanent HUD prose walls, oversized bright yellow CTAs, progress-bar dividers slicing text, and duplicate disabled buttons.
+5. **Milestone Stall Attribution**: Never stop at "chapter goal incomplete" — classify whether the failure stems from a hard mechanic/code freeze (e.g. blackout halting queued builds), UI/UX misdirection, or overtuned countdown/economy.
+6. **Post-Run Merge**: After the playtester finishes, the coordinator runs `agy-localpilot play audit` (and `play critique` for Tier 2 sign-off) and merges deterministic findings + `playtesterMemory` with the playtester's first-person UX report.

@@ -24,6 +24,125 @@ from .runtime.hygiene import (
     draw_coord_grid,
     run_hygiene_audit,
 )
+from .runtime.memory import SashMemory
+
+
+def _memory_paths(out_dir: Path) -> tuple[Path, Path]:
+    return out_dir / "memory.json", out_dir / "journal.jsonl"
+
+
+def _record_play_memory(
+    out_dir: Path,
+    *,
+    action: str,
+    detail: str = "",
+    t: float = 0.0,
+    changed_pct: float | None = None,
+    progressed: bool | None = None,
+    outcome: str = "ok",
+    grid_xy: tuple[int, int] | None = None,
+    frame_path: str = "",
+) -> dict[str, Any]:
+    mem_path, journal_path = _memory_paths(out_dir)
+    mem = SashMemory.load(mem_path)
+    entry, status = mem.record_step(
+        action,
+        detail=detail,
+        t=t,
+        changed_pct=changed_pct,
+        progressed=progressed,
+        outcome=outcome,
+        grid_xy=grid_xy,
+        frame_path=frame_path,
+    )
+    mem.save(mem_path)
+    SashMemory.append_journal(
+        journal_path,
+        {
+            "kind": "step",
+            "ts": round(time.time(), 3),
+            **entry.to_dict(),
+            "reflectionDue": status.due,
+            "reflectionReasons": status.reasons,
+        },
+    )
+    return {
+        "reflectionDue": status.due,
+        "reflectionReasons": status.reasons,
+        "memoryBrief": mem.brief(),
+    }
+
+
+def _run_reflect_command(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out).expanduser()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    mem_path, journal_path = _memory_paths(out_dir)
+    mem = SashMemory.load(mem_path)
+    pending_status = mem.check_reflection()
+    blocker_val: str | None = "" if args.clear_blocker else args.blocker
+    ep = mem.reflect(
+        summary=args.summary,
+        phase=args.phase or "",
+        next_goal=args.next_goal or "",
+        blocker=blocker_val,
+        dead_ends=args.dead_end or (),
+        bugs=args.bug or (),
+        reasons=pending_status.reasons or ["manual"],
+        keep_recent=args.keep_recent,
+    )
+    mem.save(mem_path)
+    SashMemory.append_journal(
+        journal_path,
+        {
+            "kind": "reflect",
+            "ts": round(time.time(), 3),
+            "episode": ep.to_dict(),
+        },
+    )
+    payload = {
+        "ok": True,
+        "action": "reflect",
+        "episode": ep.to_dict(),
+        "memoryBrief": mem.brief(),
+        "memoryPath": str(mem_path),
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[play:reflect] episode=#{ep.episode_id} steps={ep.step_start}-{ep.step_end} "
+            f"phase={ep.phase or '-'} nextGoal={ep.next_goal or '-'}"
+        )
+    return 0
+
+
+def _run_memory_command(args: argparse.Namespace) -> int:
+    out_dir = Path(args.out).expanduser()
+    mem_path, _ = _memory_paths(out_dir)
+    if args.reset:
+        mem = SashMemory()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        mem.save(mem_path)
+    else:
+        mem = SashMemory.load(mem_path)
+    status = mem.check_reflection()
+    payload = {
+        "ok": True,
+        "action": "memory",
+        "memoryPath": str(mem_path),
+        "reflectionStatus": status.to_dict(),
+        "memoryBrief": mem.brief(),
+        "memory": mem.to_dict(),
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[play:memory] steps={mem.total_steps} episodes={len(mem.episodes)} "
+            f"sinceReflect={mem.steps_since_reflect} noProgress={mem.no_progress_streak} "
+            f"phase={mem.current_phase or '-'} blocker={mem.open_blocker or '-'}"
+        )
+    return 0
 
 
 def _normalize_coord(val: float) -> float:
@@ -342,6 +461,29 @@ def run_play_command(argv: Sequence[str]) -> int:
     p_audit.add_argument("--max-hitch-ms", type=float, default=120.0)
     _add_common(p_audit)
 
+    p_reflect = sub.add_parser(
+        "reflect",
+        help="Fold recent SASH sliding window into an episodic memory entry (offline, no Unity bridge required)",
+    )
+    p_reflect.add_argument("--out", default="/tmp/agy-localpilot-play", help="Play session directory containing memory.json")
+    p_reflect.add_argument("--summary", required=True, help="Concise 1-2 sentence causal summary of recent steps")
+    p_reflect.add_argument("--phase", default="", help="Current game phase label (e.g. title, build_solar, night_blackout)")
+    p_reflect.add_argument("--next-goal", default="", help="Revised immediate goal after reflection")
+    p_reflect.add_argument("--blocker", default=None, help="Current unresolved blocker (omit to keep existing)")
+    p_reflect.add_argument("--clear-blocker", action="store_true", help="Explicitly clear openBlocker")
+    p_reflect.add_argument("--dead-end", action="append", default=[], help="Action/location confirmed ineffective (repeatable)")
+    p_reflect.add_argument("--bug", action="append", default=[], help="Observed bug/defect to log for audit merge (repeatable)")
+    p_reflect.add_argument("--keep-recent", type=int, default=1, help="Number of trailing recent steps to keep as anchor (default 1)")
+    p_reflect.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_memory = sub.add_parser(
+        "memory",
+        help="Inspect or reset SASH dual-timescale memory ledger (offline, no Unity bridge required)",
+    )
+    p_memory.add_argument("--out", default="/tmp/agy-localpilot-play", help="Play session directory containing memory.json")
+    p_memory.add_argument("--reset", action="store_true", help="Reset memory.json to empty state")
+    p_memory.add_argument("--json", action="store_true", help="Emit JSON output")
+
     p_critique = sub.add_parser(
         "critique",
         help="Run offline Tier-2 blind multimodal critique via agy-pi (resolves defaultReviewer unless --model set)",
@@ -358,6 +500,10 @@ def run_play_command(argv: Sequence[str]) -> int:
     args = parser.parse_args(list(argv))
     if args.play_cmd == "critique":
         return _run_critique_command(args)
+    if args.play_cmd == "reflect":
+        return _run_reflect_command(args)
+    if args.play_cmd == "memory":
+        return _run_memory_command(args)
 
     out_dir = Path(args.out).expanduser()
 
@@ -383,6 +529,16 @@ def run_play_command(argv: Sequence[str]) -> int:
                 max_hitch_ms=args.max_hitch_ms,
             )
             payload = {"ok": res["passed"], "action": "audit", **res}
+            mem_path, _ = _memory_paths(out_dir)
+            if mem_path.exists():
+                mem = SashMemory.load(mem_path)
+                payload["playtesterMemory"] = {
+                    "episodeCount": len(mem.episodes),
+                    "totalSteps": mem.total_steps,
+                    "openBlocker": mem.open_blocker,
+                    "deadEnds": list(mem.dead_ends),
+                    "reportedBugs": list(mem.bugs),
+                }
             if args.json:
                 print(json.dumps(payload, ensure_ascii=False, indent=2))
             else:
@@ -478,6 +634,14 @@ def run_play_command(argv: Sequence[str]) -> int:
                         "summary": f"Camera sweep had {len(zero_change_steps)} near-zero change steps: {', '.join(zero_change_steps)}",
                     }
                 )
+            mem_fields = _record_play_memory(
+                out_dir,
+                action="sweep",
+                detail=f"pattern={args.pattern}, zeroChange={len(zero_change_steps)}",
+                t=0.0,
+                progressed=len(zero_change_steps) < max(1, len(frame_records) - 1),
+                frame_path=sheet_path_str,
+            )
             payload = {
                 "ok": True,
                 "action": "sweep",
@@ -486,6 +650,7 @@ def run_play_command(argv: Sequence[str]) -> int:
                 "contactSheet": sheet_path_str,
                 "zeroChangeSteps": zero_change_steps,
                 "warnings": warnings,
+                **mem_fields,
             }
             if args.json:
                 print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -504,7 +669,16 @@ def run_play_command(argv: Sequence[str]) -> int:
                 quality=args.quality, grid=args.grid,
             )
             cap.pop("bytes", None)
-            payload = {"ok": True, "action": "look", **cap}
+            mem_fields = _record_play_memory(
+                out_dir,
+                action="look",
+                detail="",
+                t=float(cap.get("t", 0.0)),
+                changed_pct=None,
+                progressed=None,
+                frame_path=str(cap.get("cleanFrame", "")),
+            )
+            payload = {"ok": True, "action": "look", **cap, **mem_fields}
             _emit(payload, args.json)
             return 0
 
@@ -516,18 +690,26 @@ def run_play_command(argv: Sequence[str]) -> int:
             pass
 
         meta: dict[str, Any] = {}
+        detail_str = ""
+        grid_xy: tuple[int, int] | None = None
         if args.play_cmd == "click":
             nx, ny = _normalize_coord(args.x), _normalize_coord(args.y)
             bridge.pointer(
                 action="double_click" if args.double else "click",
                 nx=nx, ny=ny, button=args.button, duration=args.hold,
             )
-            meta = {"nx": round(nx, 4), "ny": round(ny, 4), "gridX": round(nx * 1000), "gridY": round(ny * 1000), "button": args.button}
+            gx, gy = round(nx * 1000), round(ny * 1000)
+            meta = {"nx": round(nx, 4), "ny": round(ny, 4), "gridX": gx, "gridY": gy, "button": args.button}
+            detail_str = f"@{gx},{gy}({args.button})"
+            grid_xy = (gx, gy)
             time.sleep(max(0.10, args.wait))
         elif args.play_cmd == "hover":
             nx, ny = _normalize_coord(args.x), _normalize_coord(args.y)
             bridge.pointer(action="move", nx=nx, ny=ny)
-            meta = {"nx": round(nx, 4), "ny": round(ny, 4), "gridX": round(nx * 1000), "gridY": round(ny * 1000)}
+            gx, gy = round(nx * 1000), round(ny * 1000)
+            meta = {"nx": round(nx, 4), "ny": round(ny, 4), "gridX": gx, "gridY": gy}
+            detail_str = f"@{gx},{gy}"
+            grid_xy = (gx, gy)
             time.sleep(max(0.05, args.wait))
         elif args.play_cmd == "drag":
             nx1, ny1 = _normalize_coord(args.x1), _normalize_coord(args.y1)
@@ -536,25 +718,34 @@ def run_play_command(argv: Sequence[str]) -> int:
                 action="drag", fromNx=nx1, fromNy=ny1, toNx=nx2, toNy=ny2,
                 button=args.button, duration=args.duration,
             )
-            meta = {"from": [round(nx1 * 1000), round(ny1 * 1000)], "to": [round(nx2 * 1000), round(ny2 * 1000)]}
+            p1 = [round(nx1 * 1000), round(ny1 * 1000)]
+            p2 = [round(nx2 * 1000), round(ny2 * 1000)]
+            meta = {"from": p1, "to": p2}
+            detail_str = f"{p1[0]},{p1[1]}->{p2[0]},{p2[1]}({args.button})"
             time.sleep(max(0.05, args.duration + args.wait))
         elif args.play_cmd == "scroll":
             nx, ny = _normalize_coord(args.x), _normalize_coord(args.y)
             bridge.pointer(action="scroll", nx=nx, ny=ny, delta=args.delta)
-            meta = {"gridX": round(nx * 1000), "gridY": round(ny * 1000), "delta": args.delta}
+            gx, gy = round(nx * 1000), round(ny * 1000)
+            meta = {"gridX": gx, "gridY": gy, "delta": args.delta}
+            detail_str = f"@{gx},{gy}(delta={args.delta})"
+            grid_xy = (gx, gy)
             time.sleep(max(0.05, args.wait))
         elif args.play_cmd == "key":
             bridge.input(action="tap", keys=list(args.keys), duration=args.hold)
             meta = {"keys": list(args.keys), "hold": args.hold}
+            detail_str = f"keys={','.join(args.keys)}"
             time.sleep(max(0.05, args.hold + args.wait))
         elif args.play_cmd == "type":
             bridge.input(action="text", text=args.text)
             meta = {"length": len(args.text)}
+            detail_str = f"len={len(args.text)}"
             time.sleep(max(0.05, args.wait))
         elif args.play_cmd == "wait":
             secs = max(0.0, float(args.seconds))
             time.sleep(secs)
             meta = {"seconds": secs}
+            detail_str = f"{secs:.1f}s"
 
         cap = _capture_and_save(
             bridge, out_dir, prefix,
@@ -563,6 +754,15 @@ def run_play_command(argv: Sequence[str]) -> int:
         )
         after_bytes = cap.pop("bytes", b"")
         changed_pct = compute_frame_diff_pct(before_bytes, after_bytes)
-        payload = {"ok": True, "action": args.play_cmd, **meta, "changedPct": changed_pct, **cap}
+        mem_fields = _record_play_memory(
+            out_dir,
+            action=args.play_cmd,
+            detail=detail_str,
+            t=float(cap.get("t", 0.0)),
+            changed_pct=changed_pct,
+            grid_xy=grid_xy,
+            frame_path=str(cap.get("cleanFrame", "")),
+        )
+        payload = {"ok": True, "action": args.play_cmd, **meta, "changedPct": changed_pct, **cap, **mem_fields}
         _emit(payload, args.json)
         return 0

@@ -83,6 +83,11 @@ class Harness:
     progress_key: Callable[[dict[str, Any]], Any] | None = None
     prefer_utility: bool = False
     fail_on_blocker: bool = False
+    enable_memory: bool = True
+    memory_window: int = 6
+    memory_max_episodes: int = 16
+    reflect_interval: int = 12
+    on_reflect: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any] | None] | None = None
 
     def __post_init__(self) -> None:
         if not self.steps and self.options:

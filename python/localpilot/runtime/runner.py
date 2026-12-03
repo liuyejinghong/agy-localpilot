@@ -12,6 +12,7 @@ from typing import Any, Callable
 from .bridge_client import BridgeClient, BridgeError
 from .decision_client import DecisionClient, DecisionResult
 from .harness import Harness, Option, RegressCase, RegressSuite, Status, Step
+from .memory import SashMemory, compute_state_diff
 from .state_store import ActiveRunState, IssueRecord, StateStore
 
 
@@ -74,6 +75,7 @@ class RunResult:
     issues: list[IssueRecord] = field(default_factory=list)
     active_run_path: str = ""
     error: str = ""
+    memory_summary: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +90,7 @@ class RunResult:
             "issues": [i.to_dict() for i in self.issues],
             "activeRunPath": self.active_run_path,
             "error": self.error,
+            "memorySummary": self.memory_summary,
         }
 
 
@@ -312,6 +315,14 @@ class Runner:
         self._decisions_count: int = 0
         self._model_calls_count: int = 0
 
+        # SASH dual-timescale memory & reflection state (preserved across restart=False resume).
+        self.memory = SashMemory(
+            window_size=harness.memory_window,
+            max_episodes=harness.memory_max_episodes,
+            reflect_interval=harness.reflect_interval,
+        )
+        self._half_stall_reflected: bool = False
+
         # Shared observer snapshot.
         self._state_lock = threading.Lock()
         self._latest_state: dict[str, Any] = {}
@@ -343,6 +354,56 @@ class Runner:
         self._last_probs.clear()
         self._decisions_count = 0
         self._model_calls_count = 0
+        self.memory.reset()
+        self._half_stall_reflected = False
+
+    def _run_reflection(self, reasons: list[str], phase: str, state: dict[str, Any]) -> None:
+        if not self.harness.enable_memory:
+            return
+        if self.harness.on_reflect is not None:
+            try:
+                res = self.harness.on_reflect(self.memory.to_dict(), dict(state))
+            except Exception:
+                res = None
+            if isinstance(res, dict) and str(res.get("summary") or "").strip():
+                blocker_val: str | None = None
+                if "blocker" in res:
+                    blocker_val = "" if res["blocker"] is None else str(res["blocker"])
+                self.memory.reflect(
+                    summary=str(res["summary"]),
+                    phase=str(res.get("phase") or phase),
+                    next_goal=str(res.get("next_goal") or ""),
+                    blocker=blocker_val,
+                    dead_ends=res.get("dead_ends") or (),
+                    bugs=res.get("bugs") or (),
+                    reasons=reasons,
+                    keep_recent=0,
+                )
+                return
+        self.memory.auto_reflect(reasons, phase=phase)
+
+    def _record_option_outcome(
+        self,
+        opt: Option,
+        step: Step,
+        after_state: dict[str, Any],
+        *,
+        elapsed_total: float,
+        outcome: str,
+        progressed: bool,
+    ) -> None:
+        if not self.harness.enable_memory:
+            return
+        delta = compute_state_diff(self._active_before_state, after_state)
+        _, status = self.memory.record_step(
+            opt.name,
+            detail=delta,
+            t=elapsed_total,
+            progressed=progressed,
+            outcome=outcome,
+        )
+        if status.due:
+            self._run_reflection(status.reasons, step.name, after_state)
 
     def _clear_active_option(self) -> None:
         if self._active_ctx is not None:
@@ -480,11 +541,15 @@ class Runner:
         utilities = {opt.name: opt.utility for opt in eligible}
         prefer_util = self.harness.prefer_utility or all(opt.utility is not None for opt in eligible)
 
+        decision_state = dict(state)
+        if self.harness.enable_memory and (self.memory.total_steps > 0 or self.memory.episodes):
+            decision_state["_memory"] = self.memory.brief(max_episodes=4, max_recent=4)
+
         result: DecisionResult = self.decision_client.choose(
             session_id=self.store.run_id,
             goal=step.goal or self.harness.goal,
             instructions=self.harness.instructions,
-            state=state,
+            state=decision_state,
             criteria=criteria,
             utilities=utilities,
             images_jpeg=[jpeg] if jpeg else (),
@@ -616,13 +681,17 @@ class Runner:
                 if fp != last_fp:
                     last_fp = fp
                     last_progress_at = tick_start
+                    self._half_stall_reflected = False
 
                 # Check step completion.
                 if step.is_done(state):
+                    if self.harness.enable_memory and self.memory.steps_since_reflect > 0:
+                        self._run_reflection(["phase_shift"], step.name, state)
                     self._step_states[self._step_index] = "done"
                     self._clear_active_option()
                     self._step_index += 1
                     last_progress_at = tick_start
+                    self._half_stall_reflected = False
                     self._last_decision_at = 0.0
                     self._write_active_run("running", elapsed_total)
                     continue
@@ -644,19 +713,36 @@ class Runner:
                     )
                     break
 
+                # Half-stall pre-pause reflection (allows diagnosis/re-goal before hard pause).
+                stall_elapsed = tick_start - last_progress_at
+                if (
+                    self.harness.enable_memory
+                    and not self._half_stall_reflected
+                    and stall_elapsed >= (self.harness.stall_seconds * 0.5)
+                ):
+                    self._half_stall_reflected = True
+                    self._run_reflection(["no_progress"], step.name, state)
+
                 # Check stall timeout -> pause game and allow resume(restart=False).
-                if (tick_start - last_progress_at) >= self.harness.stall_seconds:
+                if stall_elapsed >= self.harness.stall_seconds:
                     stalled = True
                     final_status = "paused"
                     self._clear_active_option()
+                    stall_summary = (
+                        f"No progress in step '{step.name}' for "
+                        f"{self.harness.stall_seconds:.1f}s; paused for inspection/resume"
+                    )
+                    if self.harness.enable_memory:
+                        ref_note = self.memory.open_blocker or (
+                            self.memory.episodes[-1].summary if self.memory.episodes else ""
+                        )
+                        if ref_note:
+                            stall_summary += f" | reflection: {ref_note}"
                     self.store.emit_issue(
                         category="flow_stall",
                         severity="warning",
                         signature=f"stall:{step.name}",
-                        summary=(
-                            f"No progress in step '{step.name}' for "
-                            f"{self.harness.stall_seconds:.1f}s; paused for inspection/resume"
-                        ),
+                        summary=stall_summary,
                         t=elapsed_total,
                     )
                     try:
@@ -718,6 +804,9 @@ class Runner:
                             )
                         if ctx.elapsed <= opt.quick_fail_seconds:
                             self._apply_quick_failure_backoff(opt, now_after)
+                        self._record_option_outcome(
+                            opt, step, state, elapsed_total=elapsed_total, outcome="failed", progressed=False
+                        )
                         self._clear_active_option()
                         self._last_decision_at = 0.0
                     elif outcome in (Status.DONE, True):
@@ -729,6 +818,7 @@ class Runner:
                                 effect_ok = bool(opt.effect(self._active_before_state, after_state))
                             except Exception:
                                 effect_ok = False
+                        progressed = False
                         if not effect_ok:
                             if ctx.elapsed <= opt.quick_fail_seconds:
                                 self._apply_quick_failure_backoff(opt, now_after)
@@ -738,9 +828,22 @@ class Runner:
                             if after_fp != last_fp or opt.effect is not None:
                                 last_fp = after_fp
                                 last_progress_at = now_after
+                                self._half_stall_reflected = False
+                                progressed = True
+                        self._record_option_outcome(
+                            opt,
+                            step,
+                            after_state,
+                            elapsed_total=elapsed_total,
+                            outcome="done" if progressed else "no_effect",
+                            progressed=progressed,
+                        )
                         self._clear_active_option()
                         self._last_decision_at = 0.0
                     elif ctx.elapsed >= opt.max_seconds:
+                        self._record_option_outcome(
+                            opt, step, state, elapsed_total=elapsed_total, outcome="timeout", progressed=False
+                        )
                         self._clear_active_option()
                         self._last_decision_at = 0.0
 
@@ -783,6 +886,7 @@ class Runner:
             issues=unique_issues,
             active_run_path=str(self.store.active_run_path),
             error=error_msg,
+            memory_summary=self.memory.brief() if self.harness.enable_memory else {},
         )
         if stalled and self.on_stall is not None:
             self.on_stall(result)
