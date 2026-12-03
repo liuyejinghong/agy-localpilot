@@ -81,7 +81,7 @@ namespace LocalPilot.Bridge
             if (!string.IsNullOrWhiteSpace(envProfLog))
             {
                 if (!TryStartProfilerBinaryLog(envProfLog.Trim(), out string? profErr))
-                    Debug.LogWarning("[LocalPilot] Failed to start LOCALPILOT_PROFILER_LOG: " + profErr);
+                    UnityEngine.Debug.LogWarning("[LocalPilot] Failed to start LOCALPILOT_PROFILER_LOG: " + profErr);
             }
 
 #if UNITY_EDITOR
@@ -601,7 +601,7 @@ namespace LocalPilot.Bridge
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[LocalPilot] StopProfilerBinaryLog warning: " + ex.Message);
+                UnityEngine.Debug.LogWarning("[LocalPilot] StopProfilerBinaryLog warning: " + ex.Message);
             }
             finally
             {
