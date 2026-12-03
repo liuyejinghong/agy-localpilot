@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import csv
+import datetime as dt
 import io
+import json
 import math
+import re
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -320,6 +324,64 @@ def analyze_ui_ux_hygiene(
                 }
             )
 
+    # Check C: Sibling normalized-rect overlap (same parent container, requires positive nw/nh)
+    by_parent: dict[str, list[dict[str, Any]]] = {}
+    for el in visible_els:
+        nw = float(el.get("nw") or 0.0)
+        nh = float(el.get("nh") or 0.0)
+        if nw <= 0.0 or nh <= 0.0:
+            continue
+        path = str(el.get("path") or "")
+        parent = path.rsplit("/", 1)[0] if "/" in path else "<root>"
+        if parent == "<root>":
+            continue
+        by_parent.setdefault(parent, []).append(el)
+
+    seen_sib_pairs: set[tuple[str, str]] = set()
+    for _, siblings in by_parent.items():
+        if len(siblings) < 2:
+            continue
+        for i in range(len(siblings)):
+            a = siblings[i]
+            ax = float(a.get("nx", a.get("cx", 0.0)) or 0.0)
+            ay = float(a.get("ny", a.get("cy", 0.0)) or 0.0)
+            aw = float(a.get("nw") or 0.0)
+            ah = float(a.get("nh") or 0.0)
+            ax1, ax2 = ax - aw * 0.5, ax + aw * 0.5
+            ay1, ay2 = ay - ah * 0.5, ay + ah * 0.5
+            a_area = max(1e-9, aw * ah)
+            a_name = str(a.get("name") or "el")
+            for j in range(i + 1, len(siblings)):
+                b = siblings[j]
+                b_name = str(b.get("name") or "el")
+                if a_name == b_name:
+                    continue
+                bx = float(b.get("nx", b.get("cx", 0.0)) or 0.0)
+                by = float(b.get("ny", b.get("cy", 0.0)) or 0.0)
+                bw = float(b.get("nw") or 0.0)
+                bh = float(b.get("nh") or 0.0)
+                bx1, bx2 = bx - bw * 0.5, bx + bw * 0.5
+                by1, by2 = by - bh * 0.5, by + bh * 0.5
+                iw = min(ax2, bx2) - max(ax1, bx1)
+                ih = min(ay2, by2) - max(ay1, by1)
+                if iw < 0.003 or ih < 0.008:
+                    continue
+                ratio = (iw * ih) / min(a_area, max(1e-9, bw * bh))
+                if ratio >= 0.05:
+                    pair_key = (min(a_name, b_name), max(a_name, b_name))
+                    if pair_key not in seen_sib_pairs:
+                        seen_sib_pairs.add(pair_key)
+                        violations.append(
+                            {
+                                "severity": "warning",
+                                "signature": f"ui_ux:sibling_overlap:{pair_key[0]}:{pair_key[1]}",
+                                "summary": (
+                                    f"Sibling UI rects overlap ({ratio * 100:.1f}%): "
+                                    f"{pair_key[0]} and {pair_key[1]}"
+                                ),
+                            }
+                        )
+
     return {
         "available": True,
         "elementCount": len(visible_els),
@@ -436,6 +498,257 @@ def detect_progress_stall(
     return violations
 
 
+_ISO_FRAC_RE = re.compile(r"(\.\d{6})\d+")
+
+
+def _parse_iso_utc_ts(raw: str | None) -> float | None:
+    """Parse ISO-8601 UTC timestamps including 7-digit .NET fractional seconds."""
+    if not raw or not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    s = _ISO_FRAC_RE.sub(r"\1", s)
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        parsed = dt.datetime.fromisoformat(s)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.timestamp()
+    except ValueError:
+        return None
+
+
+def discover_frames_csv(bridge_json_path: Path | str | None) -> Path | None:
+    """Auto-discover newest frames.csv from a standalone dev run directory containing bridge.json."""
+    if not bridge_json_path:
+        return None
+    try:
+        bp = Path(bridge_json_path).expanduser().resolve()
+    except OSError:
+        return None
+    # Typical layout: <run_dir>/evidence/bridge.json -> <run_dir>/allowed/run-data/performance/*/frames.csv
+    run_dir = bp.parent.parent if bp.parent.name == "evidence" else bp.parent
+    candidates: list[Path] = []
+    for pattern in (
+        "allowed/run-data/performance/*/frames.csv",
+        "allowed/run-data/performance/frames.csv",
+        "performance/*/frames.csv",
+        "performance/frames.csv",
+    ):
+        candidates.extend(p for p in run_dir.glob(pattern) if p.is_file())
+    if not candidates:
+        return None
+    candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return candidates[0]
+
+
+def attribute_frame_hitches(
+    frames_csv_path: Path | str | None,
+    journal_path: Path | str | None = None,
+    *,
+    run_json_path: Path | str | None = None,
+    bridge_started_at: float | None = None,
+    hitch_threshold_ms: float = 100.0,
+    startup_max_frame: int = 15,
+    startup_max_sec: float = 5.0,
+    action_pre_window_sec: float = 3.0,
+    action_post_window_sec: float = 1.0,
+) -> dict[str, Any]:
+    """Correlate frames.csv hitches (>threshold) against journal.jsonl actions & startup windows."""
+    if not frames_csv_path:
+        return {"available": False, "error": "no frames.csv path"}
+    csv_path = Path(frames_csv_path).expanduser()
+    if not csv_path.is_file():
+        return {"available": False, "error": f"frames.csv not found: {csv_path}"}
+
+    # 1. Determine run wall-clock start timestamp if available
+    run_started_ts: float | None = None
+    rj_path = Path(run_json_path).expanduser() if run_json_path else (csv_path.parent / "run.json")
+    if rj_path.is_file():
+        try:
+            rj_data = json.loads(rj_path.read_text(encoding="utf-8"))
+            if isinstance(rj_data, dict):
+                run_started_ts = _parse_iso_utc_ts(rj_data.get("started_at_utc") or rj_data.get("startedAtUtc"))
+        except (OSError, json.JSONDecodeError):
+            run_started_ts = None
+
+    # 2. Load journal steps (if present)
+    steps: list[dict[str, Any]] = []
+    j_path_str = ""
+    if journal_path:
+        jp = Path(journal_path).expanduser()
+        if jp.is_file():
+            j_path_str = str(jp)
+            try:
+                for line in jp.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(rec, dict) and rec.get("kind") == "step":
+                        steps.append(rec)
+            except OSError:
+                steps = []
+
+    if run_started_ts is not None and steps:
+        alignment_mode = "run_json_utc"
+    elif bridge_started_at is not None and steps:
+        alignment_mode = "bridge_started_at"
+    elif steps and any(isinstance(s.get("t"), (int, float)) and float(s.get("t") or 0.0) > 0.0 for s in steps):
+        alignment_mode = "game_time_t"
+    else:
+        alignment_mode = "no_journal"
+
+    counts: dict[str, int] = {"startup": 0, "capture": 0, "action": 0, "steady_state": 0}
+    hitches: list[dict[str, Any]] = []
+    action_step_peaks: dict[int, dict[str, Any]] = {}
+    total_frames = 0
+    hitch_count = 0
+    max_hitch_ms = 0.0
+    steady_state_max_ms = 0.0
+
+    try:
+        with csv_path.open("r", encoding="utf-8", newline="") as fh:
+            reader = csv.DictReader(fh)
+            for row in reader:
+                total_frames += 1
+                raw_ms = row.get("frame_ms") or row.get("frameMs") or ""
+                if not raw_ms or raw_ms == "null":
+                    continue
+                try:
+                    frame_ms = float(raw_ms)
+                except ValueError:
+                    continue
+                if frame_ms > max_hitch_ms:
+                    max_hitch_ms = frame_ms
+                if frame_ms <= hitch_threshold_ms:
+                    continue
+
+                hitch_count += 1
+                raw_frame = row.get("frame") or row.get("Frame") or str(total_frames)
+                try:
+                    frame_num = int(float(raw_frame))
+                except ValueError:
+                    frame_num = total_frames
+                raw_t = row.get("time_s") or row.get("elapsedSec") or row.get("t") or "0"
+                try:
+                    time_s = float(raw_t)
+                except ValueError:
+                    time_s = 0.0
+
+                cause = "steady_state"
+                matched_step: dict[str, Any] | None = None
+                matched_delta: float | None = None
+
+                if frame_num <= startup_max_frame or time_s <= startup_max_sec:
+                    cause = "startup"
+                elif alignment_mode != "no_journal":
+                    if alignment_mode == "run_json_utc":
+                        hitch_ref = float(run_started_ts) + time_s  # type: ignore[arg-type]
+                        ref_key = "ts"
+                    elif alignment_mode == "bridge_started_at":
+                        hitch_ref = float(bridge_started_at) + time_s  # type: ignore[arg-type]
+                        ref_key = "ts"
+                    else:
+                        hitch_ref = time_s
+                        ref_key = "t"
+
+                    best_abs = float("inf")
+                    for st in steps:
+                        ref_val = st.get(ref_key)
+                        if not isinstance(ref_val, (int, float)):
+                            continue
+                        act = str(st.get("action") or "").lower()
+                        delta = hitch_ref - float(ref_val)
+                        if act == "sweep":
+                            pre, post, cand_cause = 15.0, action_post_window_sec, "capture"
+                        elif act == "look":
+                            pre, post, cand_cause = 2.0, 0.8, "capture"
+                        elif act == "wait":
+                            # Only attribute trailing capture at end of wait; mid-wait hitches stay steady_state
+                            pre, post, cand_cause = 1.5, 0.5, "capture"
+                        elif act in ("click", "hover", "drag", "scroll", "key", "type"):
+                            pre, post, cand_cause = action_pre_window_sec, action_post_window_sec, "action"
+                        else:
+                            continue
+
+                        if -pre <= delta <= post and abs(delta) < best_abs:
+                            best_abs = abs(delta)
+                            cause = cand_cause
+                            matched_step = st
+                            matched_delta = round(delta, 2)
+
+                counts[cause] += 1
+                if cause == "steady_state" and frame_ms > steady_state_max_ms:
+                    steady_state_max_ms = frame_ms
+
+                entry: dict[str, Any] = {
+                    "frame": frame_num,
+                    "timeSec": round(time_s, 3),
+                    "frameMs": round(frame_ms, 2),
+                    "cause": cause,
+                }
+                if matched_step is not None:
+                    step_num = int(matched_step.get("step") or 0)
+                    act_name = str(matched_step.get("action") or "")
+                    detail = str(matched_step.get("detail") or "")
+                    entry["step"] = step_num
+                    entry["action"] = act_name
+                    if detail:
+                        entry["detail"] = detail
+                    if matched_delta is not None:
+                        entry["deltaSec"] = matched_delta
+                    if cause == "action" and step_num > 0:
+                        prev = action_step_peaks.get(step_num)
+                        if prev is None or frame_ms > prev["maxMs"]:
+                            action_step_peaks[step_num] = {
+                                "step": step_num,
+                                "action": act_name,
+                                "detail": detail,
+                                "maxMs": round(frame_ms, 1),
+                                "count": (prev["count"] + 1) if prev else 1,
+                            }
+                        else:
+                            prev["count"] += 1
+
+                if len(hitches) < 50:
+                    hitches.append(entry)
+    except OSError as exc:
+        return {"available": False, "error": f"failed to read frames.csv: {exc}"}
+
+    action_steps_summary = [
+        f"step {v['step']} {v['action']}{(' ' + v['detail']) if v['detail'] else ''} ({v['maxMs']:.0f}ms)"
+        for _, v in sorted(action_step_peaks.items())
+    ]
+    action_clause = f" ({', '.join(action_steps_summary[:5])})" if action_steps_summary else ""
+    summary = (
+        f"{hitch_count} hitches >{hitch_threshold_ms:.0f}ms: "
+        f"{counts['startup']} startup, {counts['capture']} capture, "
+        f"{counts['action']} action{action_clause}, {counts['steady_state']} steady-state"
+    )
+
+    return {
+        "available": True,
+        "framesCsvPath": str(csv_path),
+        "journalPath": j_path_str,
+        "alignmentMode": alignment_mode,
+        "totalFrames": total_frames,
+        "thresholdMs": hitch_threshold_ms,
+        "hitchCount": hitch_count,
+        "maxHitchMs": round(max_hitch_ms, 2),
+        "steadyStateMaxHitchMs": round(steady_state_max_ms, 2),
+        "counts": counts,
+        "actionSteps": action_steps_summary,
+        "hitches": hitches,
+        "summary": summary,
+    }
+
+
 def run_hygiene_audit(
     bridge: BridgeClient,
     *,
@@ -448,8 +761,11 @@ def run_hygiene_audit(
     clearance_names: Sequence[str] | None = None,
     min_fps: float = 30.0,
     max_hitch_ms: float = 120.0,
+    frames_csv_path: Path | str | None = None,
+    journal_path: Path | str | None = None,
+    bridge_started_at: float | None = None,
 ) -> dict[str, Any]:
-    """Run deterministic UI, pixel, telemetry/findings, and optional 3D clearance audit."""
+    """Run deterministic UI, pixel, telemetry/findings, hitch-attribution, and optional 3D clearance audit."""
     blockers: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
 
@@ -490,6 +806,49 @@ def run_hygiene_audit(
                 "summary": f"Truncated TMP_Text in {item.get('name')}: {item.get('text')}",
             }
         )
+    for item in ui_audit.get("textOverflows") or []:
+        over_x = float(item.get("overflowPxX") or 0.0)
+        over_y = float(item.get("overflowPxY") or 0.0)
+        warnings.append(
+            {
+                "category": "visual_ui",
+                "severity": "warning",
+                "signature": f"ui_text_overflow:{item.get('name', 'unknown')}",
+                "summary": (
+                    f"TMP_Text rendered bounds overflow in {item.get('name')} "
+                    f"(+{over_x:.1f}px X, +{over_y:.1f}px Y): {item.get('text')}"
+                ),
+            }
+        )
+    for item in ui_audit.get("textOverlaps") or []:
+        a_name = str(item.get("a", ""))
+        b_name = str(item.get("b", ""))
+        ov_x = float(item.get("overlapPxX") or 0.0)
+        ov_y = float(item.get("overlapPxY") or 0.0)
+        kind = str(item.get("kind") or "text_overlap")
+        if kind == "glyph_collision" and ov_x >= 6.0 and ov_y >= 6.0:
+            blockers.append(
+                {
+                    "category": "visual_ui",
+                    "severity": "blocker",
+                    "signature": f"ui_glyph_collision:{a_name}:{b_name}",
+                    "summary": (
+                        f"Direct TMP glyph collision ({ov_x:.1f}x{ov_y:.1f}px) between "
+                        f"{a_name} ('{item.get('textA', '')}') and {b_name} ('{item.get('textB', '')}')"
+                    ),
+                }
+            )
+        else:
+            warnings.append(
+                {
+                    "category": "visual_ui",
+                    "severity": "warning",
+                    "signature": f"ui_text_overlap:{a_name}:{b_name}",
+                    "summary": (
+                        f"TMP {kind} ({ov_x:.1f}x{ov_y:.1f}px) between {a_name} and {b_name}"
+                    ),
+                }
+            )
     for item in ui_audit.get("overlaps") or []:
         warnings.append(
             {
@@ -589,9 +948,54 @@ def run_hygiene_audit(
             }
         )
 
+    hitch_attribution: dict[str, Any] = {"available": False}
+    if frames_csv_path is not None:
+        hitch_attribution = attribute_frame_hitches(
+            frames_csv_path,
+            journal_path,
+            bridge_started_at=bridge_started_at,
+            hitch_threshold_ms=min(100.0, float(max_hitch_ms)),
+        )
+        if hitch_attribution.get("available"):
+            h_counts = hitch_attribution.get("counts") or {}
+            steady_cnt = int(h_counts.get("steady_state") or 0)
+            action_cnt = int(h_counts.get("action") or 0)
+            steady_max = float(hitch_attribution.get("steadyStateMaxHitchMs") or 0.0)
+            if steady_cnt > 0:
+                sev = "blocker" if (steady_cnt >= 2 or steady_max >= 250.0) else "warning"
+                target_list = blockers if sev == "blocker" else warnings
+                target_list.append(
+                    {
+                        "category": "perf_leak",
+                        "severity": sev,
+                        "signature": "perf_leak:steady_state_hitch",
+                        "summary": (
+                            f"Unattributed steady-state hitches: {steady_cnt} frame(s) "
+                            f"(max {steady_max:.1f}ms). {hitch_attribution.get('summary', '')}"
+                        ),
+                    }
+                )
+            if action_cnt > 0:
+                steps_txt = ", ".join((hitch_attribution.get("actionSteps") or [])[:5])
+                warnings.append(
+                    {
+                        "category": "perf_leak",
+                        "severity": "warning",
+                        "signature": "perf_leak:action_hitch",
+                        "summary": f"Action-triggered hitches ({action_cnt} frame(s)): {steps_txt}",
+                    }
+                )
+
     for f in findings:
         cat = str(f.get("category", ""))
         sev = str(f.get("severity", "warning"))
+        sig = str(f.get("signature", ""))
+        if sig == "perf_leak:frame_hitch_gt100ms" and hitch_attribution.get("available"):
+            f["attributionSummary"] = hitch_attribution.get("summary", "")
+            h_counts = hitch_attribution.get("counts") or {}
+            if int(h_counts.get("steady_state") or 0) == 0:
+                f["attributedOnly"] = True
+                continue
         if cat == "script_error" and sev == "blocker":
             blockers.append(f)
         elif sev == "blocker":
@@ -608,6 +1012,7 @@ def run_hygiene_audit(
         "pixelAudit": pixel_audit,
         "boundsAudit": bounds_audit,
         "telemetry": telemetry_raw,
+        "hitchAttribution": hitch_attribution,
         "findings": findings,
         "framePath": frame_path_str,
     }

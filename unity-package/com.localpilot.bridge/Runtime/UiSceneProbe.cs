@@ -1108,6 +1108,22 @@ namespace LocalPilot.Bridge
             "pplx_mlx", "DustStorm", "Deficit", "[OK]", "NullReference", "Undefined", "TODO", "FIXME", "{0}", "{1}"
         };
 
+#if LOCALPILOT_UGUI
+        private struct TmpRenderedEntry
+        {
+            public TMP_Text Txt;
+            public Canvas RootCanvas;
+            public UnityEngine.Camera? Cam;
+            public ScreenBounds RectBounds;
+            public float GMinX;
+            public float GMinY;
+            public float GMaxX;
+            public float GMaxY;
+            public bool IsMasked;
+            public string ShortText;
+        }
+#endif
+
         public void WriteUiAudit(BridgeJsonWriter w, JsonNode args)
         {
             int sw = Math.Max(1, Screen.width);
@@ -1130,6 +1146,8 @@ namespace LocalPilot.Bridge
             var truncatedText = new List<(string name, string path, string text)>();
             var overlaps = new List<(string a, string b, float ratio)>();
             var textHygiene = new List<(string name, string path, string text, string token)>();
+            var textOverflows = new List<(string name, string path, string text, float overflowX, float overflowY, float rectW, float renderedW)>();
+            var textOverlaps = new List<(string a, string b, string textA, string textB, float overlapX, float overlapY, string kind)>();
 
             // 1. Out-of-bounds & Text Hygiene
             for (int i = 0; i < elements.Count; i++)
@@ -1156,17 +1174,19 @@ namespace LocalPilot.Bridge
             }
 
 #if LOCALPILOT_UGUI
-            // 2. TMP_Text truncation check
+            // 2. TMP_Text truncation, rendered-bounds container overflow & glyph/sibling overlap check
 #if UNITY_6000_4_OR_NEWER
             var allTmps = UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude);
 #else
             var allTmps = UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
 #endif
-            for (int i = 0; i < allTmps.Length && truncatedText.Count < maxPerCat; i++)
+            var tmpEntries = new List<TmpRenderedEntry>(allTmps.Length);
+            for (int i = 0; i < allTmps.Length; i++)
             {
                 TMP_Text txt = allTmps[i];
                 if (txt == null || !txt.isActiveAndEnabled || string.IsNullOrWhiteSpace(txt.text)) continue;
                 if (!IsCanvasGroupVisible(txt.gameObject)) continue;
+
                 bool trunc = txt.isTextTruncated;
 #if UNITY_6000_0_OR_NEWER
                 bool noWrap = txt.textWrappingMode == TextWrappingModes.NoWrap;
@@ -1179,8 +1199,181 @@ namespace LocalPilot.Bridge
                     if (rectW > 4f && txt.preferredWidth > rectW + 4f)
                         trunc = true;
                 }
-                if (trunc)
+                if (trunc && truncatedText.Count < maxPerCat)
                     truncatedText.Add((txt.gameObject.name, BuildHierarchyPath(txt.transform), TrimText(txt.text, 120)));
+
+                RectTransform? rt = txt.rectTransform;
+                Canvas? canvas = txt.canvas;
+                if (rt == null || canvas == null || !canvas.isActiveAndEnabled) continue;
+                Canvas rootCanvas = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+                UnityEngine.Camera? cam = rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay
+                    ? null
+                    : (rootCanvas.worldCamera != null ? rootCanvas.worldCamera : UnityEngine.Camera.main);
+
+                if (!TryComputeRect(rt, cam, sw, sh, true, out var rectBounds)) continue;
+
+                try
+                {
+                    txt.ForceMeshUpdate(false, false);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                Bounds tb = txt.textBounds;
+                bool hasGlyphBounds = tb.size.x > 0.1f && tb.size.y > 0.1f;
+                float gMinX = float.MaxValue, gMaxX = float.MinValue;
+                float gMinY = float.MaxValue, gMaxY = float.MinValue;
+                if (hasGlyphBounds)
+                {
+                    Vector3 c0 = rt.TransformPoint(new Vector3(tb.min.x, tb.min.y, 0f));
+                    Vector3 c1 = rt.TransformPoint(new Vector3(tb.min.x, tb.max.y, 0f));
+                    Vector3 c2 = rt.TransformPoint(new Vector3(tb.max.x, tb.max.y, 0f));
+                    Vector3 c3 = rt.TransformPoint(new Vector3(tb.max.x, tb.min.y, 0f));
+                    Vector2 p0 = RectTransformUtility.WorldToScreenPoint(cam, c0);
+                    Vector2 p1 = RectTransformUtility.WorldToScreenPoint(cam, c1);
+                    Vector2 p2 = RectTransformUtility.WorldToScreenPoint(cam, c2);
+                    Vector2 p3 = RectTransformUtility.WorldToScreenPoint(cam, c3);
+                    gMinX = Math.Min(Math.Min(p0.x, p1.x), Math.Min(p2.x, p3.x));
+                    gMaxX = Math.Max(Math.Max(p0.x, p1.x), Math.Max(p2.x, p3.x));
+                    gMinY = Math.Min(Math.Min(p0.y, p1.y), Math.Min(p2.y, p3.y));
+                    gMaxY = Math.Max(Math.Max(p0.y, p1.y), Math.Max(p2.y, p3.y));
+                }
+
+                Vector2 rv = txt.GetRenderedValues(false);
+                Rect localRect = rt.rect;
+                float overflowX = hasGlyphBounds
+                    ? Math.Max(0f, Math.Max(rectBounds.MinX - gMinX, gMaxX - rectBounds.MaxX))
+                    : 0f;
+                float overflowY = hasGlyphBounds
+                    ? Math.Max(0f, Math.Max(rectBounds.MinY - gMinY, gMaxY - rectBounds.MaxY))
+                    : 0f;
+                float localOverX = (localRect.width > 4f && rv.x > 0f && !float.IsInfinity(rv.x) && !float.IsNaN(rv.x))
+                    ? Math.Max(0f, rv.x - localRect.width)
+                    : 0f;
+                float localOverY = (localRect.height > 4f && rv.y > 0f && !float.IsInfinity(rv.y) && !float.IsNaN(rv.y))
+                    ? Math.Max(0f, rv.y - localRect.height)
+                    : 0f;
+                float maxOverX = Math.Max(overflowX, localOverX);
+                float maxOverY = Math.Max(overflowY, localOverY);
+                if ((maxOverX > 2.5f || maxOverY > 2.5f) && textOverflows.Count < maxPerCat)
+                {
+                    float renderedW = (float.IsInfinity(rv.x) || float.IsNaN(rv.x)) ? 0f : rv.x;
+                    textOverflows.Add((
+                        txt.gameObject.name,
+                        BuildHierarchyPath(txt.transform),
+                        TrimText(txt.text, 120),
+                        maxOverX,
+                        maxOverY,
+                        localRect.width,
+                        renderedW
+                    ));
+                }
+
+                if (hasGlyphBounds)
+                {
+                    tmpEntries.Add(new TmpRenderedEntry
+                    {
+                        Txt = txt,
+                        RootCanvas = rootCanvas,
+                        Cam = cam,
+                        RectBounds = rectBounds,
+                        GMinX = gMinX,
+                        GMinY = gMinY,
+                        GMaxX = gMaxX,
+                        GMaxY = gMaxY,
+                        IsMasked = HasMaskAncestor(txt.gameObject),
+                        ShortText = TrimText(txt.text, 80)
+                    });
+                }
+            }
+
+            // 2b. Pairwise rendered glyph-on-glyph collision check
+            var emittedTextOverlapKeys = new HashSet<string>();
+            for (int i = 0; i < tmpEntries.Count && textOverlaps.Count < maxPerCat; i++)
+            {
+                TmpRenderedEntry a = tmpEntries[i];
+                if (a.IsMasked) continue;
+                for (int j = i + 1; j < tmpEntries.Count && textOverlaps.Count < maxPerCat; j++)
+                {
+                    TmpRenderedEntry b = tmpEntries[j];
+                    if (b.IsMasked) continue;
+                    if (a.RootCanvas != b.RootCanvas) continue;
+                    if (a.Txt.gameObject == b.Txt.gameObject) continue;
+                    if (a.Txt.transform.IsChildOf(b.Txt.transform) || b.Txt.transform.IsChildOf(a.Txt.transform))
+                        continue;
+
+                    float iw = Math.Min(a.GMaxX, b.GMaxX) - Math.Max(a.GMinX, b.GMinX);
+                    float ih = Math.Min(a.GMaxY, b.GMaxY) - Math.Max(a.GMinY, b.GMinY);
+                    if (iw >= 3f && ih >= 5f)
+                    {
+                        string key = a.Txt.gameObject.name + "|" + b.Txt.gameObject.name;
+                        if (emittedTextOverlapKeys.Add(key))
+                        {
+                            textOverlaps.Add((
+                                a.Txt.gameObject.name,
+                                b.Txt.gameObject.name,
+                                a.ShortText,
+                                b.ShortText,
+                                iw,
+                                ih,
+                                "glyph_collision"
+                            ));
+                        }
+                    }
+                }
+            }
+
+            // 2c. Rendered glyph spilling into a sibling layout box (e.g. TopBar progress bar spilling onto adjacent pill)
+            for (int i = 0; i < tmpEntries.Count && textOverlaps.Count < maxPerCat; i++)
+            {
+                TmpRenderedEntry entry = tmpEntries[i];
+                if (entry.IsMasked) continue;
+
+                Transform? owner = entry.Txt.transform;
+                Transform? layoutParent = null;
+                for (int depth = 0; depth < 2 && owner != null; depth++)
+                {
+                    Transform? p = owner.parent;
+                    if (p == null) break;
+                    if (p.TryGetComponent<HorizontalOrVerticalLayoutGroup>(out var lg) && lg.isActiveAndEnabled)
+                    {
+                        layoutParent = p;
+                        break;
+                    }
+                    owner = p;
+                }
+                if (layoutParent == null || owner == null) continue;
+
+                int childCount = layoutParent.childCount;
+                for (int c = 0; c < childCount && textOverlaps.Count < maxPerCat; c++)
+                {
+                    Transform sib = layoutParent.GetChild(c);
+                    if (sib == owner || !sib.gameObject.activeInHierarchy) continue;
+                    if (!IsCanvasGroupVisible(sib.gameObject)) continue;
+                    if (sib.GetComponent<Graphic>() == null && sib.childCount == 0) continue;
+                    if (!TryComputeRect(sib as RectTransform, entry.Cam, sw, sh, true, out var sibRect)) continue;
+
+                    float iw = Math.Min(entry.GMaxX, sibRect.MaxX) - Math.Max(entry.GMinX, sibRect.MinX);
+                    float ih = Math.Min(entry.GMaxY, sibRect.MaxY) - Math.Max(entry.GMinY, sibRect.MinY);
+                    if (iw >= 3f && ih >= 5f)
+                    {
+                        string key = entry.Txt.gameObject.name + "|" + sib.name;
+                        if (emittedTextOverlapKeys.Add(key))
+                        {
+                            textOverlaps.Add((
+                                entry.Txt.gameObject.name,
+                                sib.name,
+                                entry.ShortText,
+                                string.Empty,
+                                iw,
+                                ih,
+                                "sibling_spill"
+                            ));
+                        }
+                    }
+                }
             }
 #endif
 
@@ -1219,7 +1412,8 @@ namespace LocalPilot.Bridge
                 }
             }
 
-            int total = outOfBounds.Count + truncatedText.Count + overlaps.Count + textHygiene.Count;
+            int total = outOfBounds.Count + truncatedText.Count + overlaps.Count + textHygiene.Count
+                + textOverflows.Count + textOverlaps.Count;
             w.BeginObject();
             w.WriteKeyInt("screenWidth", sw, false);
             w.WriteKeyInt("screenHeight", sh, true);
@@ -1286,6 +1480,44 @@ namespace LocalPilot.Bridge
                 w.WriteKeyString("path", item.path, true);
                 w.WriteKeyString("text", item.text, true);
                 w.WriteKeyString("token", item.token, true);
+                w.EndObject();
+            }
+            w.EndArray();
+
+            w.Comma();
+            w.WriteKey("textOverflows");
+            w.BeginArray();
+            for (int i = 0; i < textOverflows.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = textOverflows[i];
+                w.BeginObject();
+                w.WriteKeyString("name", item.name, false);
+                w.WriteKeyString("path", item.path, true);
+                w.WriteKeyString("text", item.text, true);
+                w.WriteKeyNumber("overflowPxX", item.overflowX, true, 1);
+                w.WriteKeyNumber("overflowPxY", item.overflowY, true, 1);
+                w.WriteKeyNumber("containerWidth", item.rectW, true, 1);
+                w.WriteKeyNumber("renderedWidth", item.renderedW, true, 1);
+                w.EndObject();
+            }
+            w.EndArray();
+
+            w.Comma();
+            w.WriteKey("textOverlaps");
+            w.BeginArray();
+            for (int i = 0; i < textOverlaps.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = textOverlaps[i];
+                w.BeginObject();
+                w.WriteKeyString("a", item.a, false);
+                w.WriteKeyString("b", item.b, true);
+                w.WriteKeyString("textA", item.textA, true);
+                w.WriteKeyString("textB", item.textB, true);
+                w.WriteKeyNumber("overlapPxX", item.overlapX, true, 1);
+                w.WriteKeyNumber("overlapPxY", item.overlapY, true, 1);
+                w.WriteKeyString("kind", item.kind, true);
                 w.EndObject();
             }
             w.EndArray();

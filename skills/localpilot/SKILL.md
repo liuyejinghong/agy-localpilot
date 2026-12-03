@@ -123,10 +123,13 @@ node "$AGY_LP" play sweep --pattern full --bridge-json "$BRIDGE_JSON" --out "$PL
 node "$AGY_LP" play reflect --out "$PLAY_DIR" --phase "build_solar" --summary "Placed solar array; waiting for alloy delivery" --next-goal "Verify power grid rises before dusk" [--blocker "..."] [--dead-end "..."] [--bug "..."] --json
 node "$AGY_LP" play memory --out "$PLAY_DIR" --json
 
-# 5. Coordinator post-run deterministic hygiene audit (UI bounds/overlaps/truncation/text tokens + UI/UX prose-wall & duplicate disabled buttons + pixel luminance/blowout/magenta + 3D clearance + FPS/hitch + playtesterMemory)
-node "$AGY_LP" play audit --phase day --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
+# 5. Coordinator post-run deterministic hygiene audit (UI bounds/TMP rendered-bounds overflows & glyph/sibling overlaps/truncation/text tokens + UI/UX prose-wall, sibling overlap & duplicate disabled buttons + pixel luminance/blowout/magenta + 3D clearance + FPS/hitch auto-attribution from frames.csv + journal.jsonl + playtesterMemory)
+node "$AGY_LP" play audit --phase day --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" [--frames-csv <frames.csv>] --json
 
-# 6. Offline Tier-2 blind aesthetic critique (via agy-pi, no Unity connection required)
+# 6. Offline 3-layer aesthetic review pack bundler (manifest.json + rubric_prompt.md + clean resized frames for Claude Opus 5.5 Medium or external critics; excludes *_grid.jpg)
+node "$AGY_LP" play aesthetic-pack --out "$PLAY_DIR" [--style-bible <style.md>] [--stage p0|p1|p2|release] [--assets <2x2.png> ...] --json
+
+# 7. Offline Tier-2 blind aesthetic critique (via agy-pi, no Unity connection required)
 node "$AGY_LP" play critique "$PLAY_DIR/step_001_look.jpg" "$PLAY_DIR/step_005_sweep_full_sheet.jpg" --preset full-director --json
 ```
 

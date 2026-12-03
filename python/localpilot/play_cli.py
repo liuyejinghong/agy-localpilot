@@ -17,10 +17,12 @@ import time
 from pathlib import Path
 from typing import Any, Sequence
 
+from .runtime.aesthetic import build_aesthetic_pack
 from .runtime.bridge_client import BridgeClient, BridgeError
 from .runtime.hygiene import (
     build_contact_sheet,
     compute_frame_diff_pct,
+    discover_frames_csv,
     draw_coord_grid,
     run_hygiene_audit,
 )
@@ -459,7 +461,24 @@ def run_play_command(argv: Sequence[str]) -> int:
     p_audit.add_argument("--clearance", nargs="*", default=None, help="Optional 3D object name substrings")
     p_audit.add_argument("--min-fps", type=float, default=30.0)
     p_audit.add_argument("--max-hitch-ms", type=float, default=120.0)
+    p_audit.add_argument("--frames-csv", default=None, help="Optional frames.csv path for hitch auto-attribution")
+    p_audit.add_argument("--perf-dir", default=None, help="Optional performance root directory containing */frames.csv")
     _add_common(p_audit)
+
+    p_aesthetic = sub.add_parser(
+        "aesthetic-pack",
+        help="Bundle a 3-layer clean screenshot pack + manifest.json + rubric_prompt.md for blind aesthetic critique (offline)",
+    )
+    p_aesthetic.add_argument("--out", default="/tmp/agy-localpilot-play", help="Source play session directory")
+    p_aesthetic.add_argument("--dest", default=None, help="Output directory (defaults to <out>/aesthetic_pack)")
+    p_aesthetic.add_argument("--style-bible", default=None, help="Optional project style bible markdown path")
+    p_aesthetic.add_argument("--stage", default="p0", choices=["p0", "p1", "p2", "release"])
+    p_aesthetic.add_argument("--assets", nargs="*", default=None, help="Optional isolated 2x2 asset turntable image paths")
+    p_aesthetic.add_argument("--frames", nargs="*", default=None, help="Optional explicit extra screenshot paths")
+    p_aesthetic.add_argument("--max-frames", type=int, default=10, help="Max total packed frames (default 10)")
+    p_aesthetic.add_argument("--max-width", type=int, default=1600, help="Max packed JPEG width (default 1600)")
+    p_aesthetic.add_argument("--quality", type=int, default=88, help="Packed JPEG quality (default 88)")
+    p_aesthetic.add_argument("--json", action="store_true", help="Emit JSON output")
 
     p_reflect = sub.add_parser(
         "reflect",
@@ -504,6 +523,31 @@ def run_play_command(argv: Sequence[str]) -> int:
         return _run_reflect_command(args)
     if args.play_cmd == "memory":
         return _run_memory_command(args)
+    if args.play_cmd == "aesthetic-pack":
+        try:
+            payload = build_aesthetic_pack(
+                args.out,
+                dest_dir=args.dest,
+                style_bible_path=args.style_bible,
+                stage=args.stage,
+                asset_frames=args.assets,
+                extra_frames=args.frames,
+                max_frames=args.max_frames,
+                max_width=args.max_width,
+                quality=args.quality,
+            )
+        except Exception as exc:
+            err = {"ok": False, "action": "aesthetic-pack", "error": str(exc)}
+            _emit(err, args.json)
+            return 2
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"[play:aesthetic-pack] ok=True stage={payload['stage']} "
+                f"frames={payload['frameCount']} manifest={payload['manifestPath']}"
+            )
+        return 0
 
     out_dir = Path(args.out).expanduser()
 
@@ -517,6 +561,33 @@ def run_play_command(argv: Sequence[str]) -> int:
     with bridge:
         if args.play_cmd == "audit":
             prefix = _next_step_prefix(out_dir, f"audit_{args.phase}")
+            frames_csv: Path | None = None
+            if getattr(args, "frames_csv", None):
+                frames_csv = Path(args.frames_csv).expanduser()
+            elif getattr(args, "perf_dir", None):
+                pdir = Path(args.perf_dir).expanduser()
+                cands = sorted(
+                    (p for p in pdir.rglob("frames.csv") if p.is_file()),
+                    key=lambda p: p.stat().st_mtime,
+                    reverse=True,
+                )
+                if cands:
+                    frames_csv = cands[0]
+            else:
+                bridge_json_arg = getattr(args, "bridge_json", None) or os.environ.get("LOCALPILOT_DISCOVERY_PATH")
+                frames_csv = discover_frames_csv(bridge_json_arg)
+
+            bridge_started_at: float | None = None
+            bj_path_raw = getattr(args, "bridge_json", None) or os.environ.get("LOCALPILOT_DISCOVERY_PATH")
+            if bj_path_raw:
+                try:
+                    bj_data = json.loads(Path(bj_path_raw).expanduser().read_text(encoding="utf-8"))
+                    if isinstance(bj_data, dict) and isinstance(bj_data.get("startedAt"), (int, float)):
+                        bridge_started_at = float(bj_data["startedAt"])
+                except (OSError, json.JSONDecodeError):
+                    bridge_started_at = None
+
+            _, journal_path = _memory_paths(out_dir)
             res = run_hygiene_audit(
                 bridge,
                 phase=args.phase,
@@ -527,6 +598,9 @@ def run_play_command(argv: Sequence[str]) -> int:
                 clearance_names=args.clearance,
                 min_fps=args.min_fps,
                 max_hitch_ms=args.max_hitch_ms,
+                frames_csv_path=frames_csv,
+                journal_path=journal_path if journal_path.is_file() else None,
+                bridge_started_at=bridge_started_at,
             )
             payload = {"ok": res["passed"], "action": "audit", **res}
             mem_path, _ = _memory_paths(out_dir)
