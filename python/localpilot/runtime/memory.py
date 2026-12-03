@@ -177,6 +177,7 @@ class SashMemory:
         no_progress_threshold: int = 3,
         oscillation_threshold: int = 3,
         phase_shift_diff_pct: float = 25.0,
+        phase_shift_min_steps: int = 2,
         max_dead_ends: int = 20,
     ) -> None:
         self.window_size = max(1, int(window_size))
@@ -185,6 +186,7 @@ class SashMemory:
         self.no_progress_threshold = max(0, int(no_progress_threshold))
         self.oscillation_threshold = max(2, int(oscillation_threshold))
         self.phase_shift_diff_pct = float(phase_shift_diff_pct)
+        self.phase_shift_min_steps = max(1, int(phase_shift_min_steps))
         self.max_dead_ends = max(1, int(max_dead_ends))
 
         self.total_steps: int = 0
@@ -307,6 +309,7 @@ class SashMemory:
         visual_shift = (
             latest is not None
             and latest.step > self.last_reflect_step
+            and self.steps_since_reflect >= self.phase_shift_min_steps
             and self.total_steps > 1
             and latest.changed_pct is not None
             and latest.changed_pct >= self.phase_shift_diff_pct
@@ -466,6 +469,7 @@ class SashMemory:
                 "no_progress_threshold": self.no_progress_threshold,
                 "oscillation_threshold": self.oscillation_threshold,
                 "phase_shift_diff_pct": self.phase_shift_diff_pct,
+                "phase_shift_min_steps": self.phase_shift_min_steps,
                 "max_dead_ends": self.max_dead_ends,
             },
             "total_steps": self.total_steps,
@@ -491,6 +495,7 @@ class SashMemory:
             no_progress_threshold=int(cfg.get("no_progress_threshold", 3)),
             oscillation_threshold=int(cfg.get("oscillation_threshold", 3)),
             phase_shift_diff_pct=float(cfg.get("phase_shift_diff_pct", 25.0)),
+            phase_shift_min_steps=int(cfg.get("phase_shift_min_steps", 2)),
             max_dead_ends=int(cfg.get("max_dead_ends", 20)),
         )
         mem.total_steps = int(data.get("total_steps", 0))

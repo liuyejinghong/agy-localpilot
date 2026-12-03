@@ -88,13 +88,21 @@ def test_sash_memory_four_reflection_triggers_and_post_reflect_reset() -> None:
     assert "oscillation" in st2.reasons
     assert "<->" in st2.repeated_target
 
-    # 3) phase_shift on >=25% visual change (after step 1)
-    mem3 = SashMemory(window_size=6, reflect_interval=20, phase_shift_diff_pct=25.0)
+    # 3) phase_shift on >=25% visual change (after step 1, with modal debounce >=2 steps since last reflect)
+    mem3 = SashMemory(window_size=6, reflect_interval=20, phase_shift_diff_pct=25.0, phase_shift_min_steps=2)
     _, s1 = mem3.record_step("look", t=0.0)
     assert s1.due is False
     _, s2 = mem3.record_step("click", detail="@114,466(left)", t=1.0, changed_pct=42.5, grid_xy=(114, 466))
     assert s2.due is True
     assert "phase_shift" in s2.reasons
+    mem3.reflect(summary="Opened modal", phase="modal", reasons=s2.reasons, keep_recent=1)
+    # Immediately closing modal on the very next step (1 step after reflect) is debounced
+    _, s3 = mem3.record_step("click", detail="@500,773(left)", t=2.0, changed_pct=95.0, grid_xy=(500, 773))
+    assert s3.due is False
+    # Subsequent large visual shift once steps_since_reflect >= 2 fires normally
+    _, s4 = mem3.record_step("click", detail="@312,955(left)", t=3.0, changed_pct=35.0, grid_xy=(312, 955))
+    assert s4.due is True
+    assert "phase_shift" in s4.reasons
 
 
 def test_sash_memory_save_load_roundtrip_and_state_diff(tmp_path: Path) -> None:
