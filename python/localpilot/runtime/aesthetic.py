@@ -440,16 +440,23 @@ def build_aesthetic_pack(
                 caption=f"step {opening['step']} ({opening['phase'] or opening['action']})",
             )
 
-        # Build / placement / breaker / inspector interaction frames (prefer hover/click over key/escape)
+        # Build / placement / breaker / inspector interaction frames (prefer latest settled non-escape step per phase)
         ui_keywords = ("build", "place", "solar", "breaker", "inspect", "hover", "inventory", "management")
         ui_picks = 0
         seen_ui_phases: set[str] = set()
         ui_candidates = [r for r in step_records[1:] if not _is_exit_or_menu_step(r)]
-        # Prefer hover/click steps first so build-mode slots capture the active ghost rather than a hotkey press
+        # Group by phase in first-seen chronological order, but within each phase pick the latest settled
+        # non-escape interactive frame so e.g. BuildMode_Solar_Valid captures the final green valid state.
+        phase_first_step: dict[str, int] = {}
+        for r in ui_candidates:
+            pk = (r["phase"] or "").strip().lower()
+            if pk and pk not in phase_first_step:
+                phase_first_step[pk] = r["step"]
         ui_candidates.sort(
             key=lambda r: (
-                0 if (r.get("action") or "").lower() in ("hover", "click") else 1,
-                r["step"],
+                phase_first_step.get((r["phase"] or "").strip().lower(), r["step"]),
+                0 if (r.get("action") or "").lower() in ("hover", "click", "key") else 1,
+                -r["step"],
             )
         )
         for rec in ui_candidates:
@@ -481,15 +488,33 @@ def build_aesthetic_pack(
     ):
         if len(selected) >= max_n:
             break
-        match = next(
-            (
+        if kw == "storm":
+            storm_matches = [
                 r
                 for r in reversed(step_records)
                 if r["path"] not in seen_paths
                 and _matches_lighting_slot(f"{r['phase']} {r['path'].stem}", kw, r["path"])
-            ),
-            None,
-        )
+            ]
+            # Prefer daytime storm frames (luma >= 35 and not tagged night) over pitch-dark night storms
+            match = next(
+                (
+                    r
+                    for r in storm_matches
+                    if "night" not in f"{r['phase']} {r['path'].stem}".lower()
+                    and ((luma := _frame_mean_luma(r["path"])) is None or luma >= 35.0)
+                ),
+                storm_matches[0] if storm_matches else None,
+            )
+        else:
+            match = next(
+                (
+                    r
+                    for r in reversed(step_records)
+                    if r["path"] not in seen_paths
+                    and _matches_lighting_slot(f"{r['phase']} {r['path'].stem}", kw, r["path"])
+                ),
+                None,
+            )
         if match is None and kw == "storm" and sweep_sheets:
             sweep_step = _extract_step_num(sweep_sheets[0])
             if sweep_step is not None:
