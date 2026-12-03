@@ -372,3 +372,54 @@ def test_aesthetic_pack_does_not_mislabel_poststorm_as_storm(tmp_path: Path, cap
     assert by_slot["night_lighting"]["step"] == 15
     assert by_slot["day_lighting"]["step"] == 20
 
+
+def test_aesthetic_pack_skips_escape_and_pause_frames_for_ui_slots(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    play_dir = tmp_path / "play_ui_filter"
+    play_dir.mkdir(parents=True)
+
+    f1 = play_dir / "step_001_look.jpg"
+    f2 = play_dir / "step_002_click.jpg"
+    f4_esc = play_dir / "step_004_key.jpg"
+    f7_hover = play_dir / "step_007_hover.jpg"
+    f10_pause = play_dir / "step_010_key.jpg"
+    for p in (f1, f2, f4_esc, f7_hover, f10_pause):
+        p.write_bytes(_make_jpeg((140, 100, 75), size=(640, 360)))
+
+    (play_dir / "journal.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps({"kind": "step", "step": 1, "action": "look", "detail": "", "frame_path": str(f1), "reflectionReasons": []}),
+                json.dumps({"kind": "step", "step": 2, "action": "click", "detail": "@155,340", "frame_path": str(f2), "reflectionReasons": []}),
+                json.dumps({"kind": "step", "step": 4, "action": "key", "detail": "keys=escape", "frame_path": str(f4_esc), "reflectionReasons": []}),
+                json.dumps({"kind": "step", "step": 7, "action": "hover", "detail": "@500,450", "frame_path": str(f7_hover), "reflectionReasons": []}),
+                json.dumps({"kind": "step", "step": 10, "action": "key", "detail": "keys=escape", "frame_path": str(f10_pause), "reflectionReasons": ["phase_shift"]}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (play_dir / "memory.json").write_text(
+        json.dumps(
+            {
+                "episodes": [
+                    {"episode_id": 1, "step_start": 1, "step_end": 1, "phase": "Title"},
+                    {"episode_id": 2, "step_start": 2, "step_end": 2, "phase": "Sol1_Opening"},
+                    {"episode_id": 3, "step_start": 4, "step_end": 7, "phase": "BuildMode_Solar_Blocked"},
+                    {"episode_id": 4, "step_start": 10, "step_end": 10, "phase": "PauseMenu"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    rc = cli_main(["play", "aesthetic-pack", "--out", str(play_dir), "--stage", "p0", "--json"])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    manifest = json.loads(Path(out["manifestPath"]).read_text(encoding="utf-8"))
+    by_slot = {item["slot"]: item for item in manifest["frames"]}
+    assert by_slot["opening_hud"]["step"] == 2
+    assert by_slot["buildmode_solar_blocked"]["step"] == 7
+
+

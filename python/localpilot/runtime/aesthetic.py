@@ -443,9 +443,34 @@ def build_aesthetic_pack(
             caption=f"step {first['step']} ({first['action'] or 'initial'})",
         )
 
-        # First phase_shift step (usually entering live game HUD from title screen)
+        def _is_exit_or_menu_step(rec: dict[str, Any]) -> bool:
+            act = (rec.get("action") or "").strip().lower()
+            det = (rec.get("detail") or "").strip().lower()
+            ph = (rec.get("phase") or "").strip().lower()
+            if act == "key" and ("escape" in det or "esc" in det):
+                return True
+            if any(tok in ph for tok in ("pause", "menu", "title")):
+                return True
+            return False
+
+        # First gameplay step (preferring opening/sol1/hud or first non-pause/non-escape step after title)
         opening = next(
-            (r for r in step_records[1:] if "phase_shift" in (r.get("reasons") or [])),
+            (
+                r
+                for r in step_records[1:]
+                if not _is_exit_or_menu_step(r)
+                and any(tok in (r.get("phase") or "").lower() for tok in ("opening", "sol1", "hud"))
+            ),
+            None,
+        ) or next(
+            (
+                r
+                for r in step_records[1:]
+                if not _is_exit_or_menu_step(r) and "phase_shift" in (r.get("reasons") or [])
+            ),
+            None,
+        ) or next(
+            (r for r in step_records[1:] if not _is_exit_or_menu_step(r)),
             step_records[1] if len(step_records) > 1 else None,
         )
         if opening:
@@ -458,11 +483,19 @@ def build_aesthetic_pack(
                 caption=f"step {opening['step']} ({opening['phase'] or opening['action']})",
             )
 
-        # Build / placement / breaker / inspector interaction frames (prefer distinct episode phases)
-        ui_keywords = ("build", "place", "solar", "breaker", "inspect", "hover", "inventory")
+        # Build / placement / breaker / inspector interaction frames (prefer hover/click over key/escape)
+        ui_keywords = ("build", "place", "solar", "breaker", "inspect", "hover", "inventory", "management")
         ui_picks = 0
         seen_ui_phases: set[str] = set()
-        for rec in step_records[2:]:
+        ui_candidates = [r for r in step_records[1:] if not _is_exit_or_menu_step(r)]
+        # Prefer hover/click steps first so build-mode slots capture the active ghost rather than a hotkey press
+        ui_candidates.sort(
+            key=lambda r: (
+                0 if (r.get("action") or "").lower() in ("hover", "click") else 1,
+                r["step"],
+            )
+        )
+        for rec in ui_candidates:
             if ui_picks >= 3 or len(selected) >= max_n:
                 break
             ph_key = (rec["phase"] or "").strip().lower()
