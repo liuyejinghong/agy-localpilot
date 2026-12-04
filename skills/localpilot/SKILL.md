@@ -84,7 +84,7 @@ node "$AGY_LP" play critique <screenshot_1> <sweep_contact_sheet> \
   --preset full-director [--model <id>] --json
 ```
 
-Presets: `full-director` (all 4 dimensions), `hud-slop` (anti-AI-slop HUD & icon/prose/button audit), `terrain-3d` (multi-angle terrain seams, Z-fighting, lighting, and ground rings).
+Presets: `full-director` (all 4 dimensions), `hud-slop` (anti-AI-slop HUD & icon/prose/button audit), `terrain-3d` (multi-angle terrain seams, Z-fighting, lighting, and ground rings), `diegetic-plausibility` (zero-spoiler chronological filmstrip + close-up ROI physical-causality critique with automatic filename scrubbing).
 
 - **Hard Release Blocker**: Any **P0** visual, UX, VFX-plausibility, or comprehension finding from Tier 2 **BLOCKS release** until fixed and re-verified on fresh screenshots.
 
@@ -119,6 +119,9 @@ node "$AGY_LP" play wait 3.0 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --gr
 # 3. Multi-angle camera sweep + comparison contact sheet (exposes terrain seams & Z-fighting)
 node "$AGY_LP" play sweep --pattern full --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
 
+# 3b. Continuous temporal action clip (full-frame filmstrip + zoomed native-res ROI close-up + optional MP4)
+node "$AGY_LP" play clip --label build_site --source hd --fps 1.5 --duration 35 --tiles 12 --click 520 480 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
+
 # 4. SASH dual-timescale memory & active reflection (offline, no Unity connection required)
 node "$AGY_LP" play reflect --out "$PLAY_DIR" --phase "build_solar" --summary "Placed solar array; waiting for alloy delivery" --next-goal "Verify power grid rises before dusk" [--blocker "..."] [--dead-end "..."] [--bug "..."] --json
 node "$AGY_LP" play memory --out "$PLAY_DIR" --json
@@ -129,8 +132,9 @@ node "$AGY_LP" play audit --phase day --bridge-json "$BRIDGE_JSON" --out "$PLAY_
 # 6. Offline 3-layer aesthetic review pack bundler (manifest.json + rubric_prompt.md + clean resized frames for Claude Opus 5.5 Medium or external critics; excludes *_grid.jpg)
 node "$AGY_LP" play aesthetic-pack --out "$PLAY_DIR" [--style-bible <style.md>] [--stage p0|p1|p2|release] [--assets <2x2.png> ...] --json
 
-# 7. Offline Tier-2 blind aesthetic critique (via agy-pi, no Unity connection required)
+# 7. Offline Tier-2 blind multimodal critique (via agy-pi, no Unity connection required)
 node "$AGY_LP" play critique "$PLAY_DIR/step_001_look.jpg" "$PLAY_DIR/step_005_sweep_full_sheet.jpg" --preset full-director --json
+node "$AGY_LP" play critique "$PLAY_DIR/clip_step_006_clip_build_site_filmstrip.jpg" "$PLAY_DIR/clip_step_006_clip_build_site_roi.jpg" --preset diegetic-plausibility --json
 ```
 
 ### Subagent Model Routing (Antigravity Orchestrator/Executor vs `/swarm`)

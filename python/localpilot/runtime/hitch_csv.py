@@ -12,6 +12,7 @@ from typing import Any
 from .media_utils import load_journal_steps
 
 _ISO_FRAC_RE = re.compile(r"(\.\d{6})\d+")
+_CLIP_DUR_RE = re.compile(r"duration=([0-9]+(?:\.[0-9]+)?)s", re.IGNORECASE)
 
 
 def _parse_iso_utc_ts(raw: str | None) -> float | None:
@@ -161,6 +162,11 @@ def attribute_frame_hitches(
                         delta = hitch_ref - float(ref_val)
                         if act == "sweep":
                             pre, post, cand_cause = 15.0, action_post_window_sec, "capture"
+                        elif act == "clip":
+                            m_dur = _CLIP_DUR_RE.search(str(st.get("detail") or ""))
+                            clip_dur = float(m_dur.group(1)) if m_dur else 30.0
+                            clip_dur = max(5.0, min(120.0, clip_dur))
+                            pre, post, cand_cause = clip_dur + 2.0, 1.5, "capture"
                         elif act == "look":
                             pre, post, cand_cause = 2.0, 0.8, "capture"
                         elif act == "wait":

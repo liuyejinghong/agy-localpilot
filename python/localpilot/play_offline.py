@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -334,6 +335,40 @@ def run_flip_gate_command(args: argparse.Namespace) -> int:
 
 
 def build_critique_prompt(preset: str) -> str:
+    if preset == "diegetic-plausibility":
+        return (
+            "You are a ruthless hard-sci-fi simulation player and Technical Gameplay Director reviewing "
+            "chronological gameplay storyboard sequence(s) (full-frame timeline and/or zoomed close-up ROI crops). "
+            "You have ZERO developer context and MUST NOT invent excuses or assume off-screen explanations.\n\n"
+            "Evaluate **Diegetic & Physical Plausibility (temporal cause-and-effect)** strictly from what is "
+            "visibly shown across the stamped timestamps (`t=+Xs`) and sampling cadence (`maxGap` in the header):\n"
+            "1. **Physical Causality & Conservation**: Whenever a structure, prop, resource, or state changes "
+            "on screen, is there a visible physical actor/machine in proximity/contact and a coherent multi-stage "
+            "process (delivery, site prep, progressive assembly, visible work), or does it appear/advance/complete "
+            "with absent/distant workers or instantaneous pop-in between adjacent frames?\n"
+            "2. **Mechanical & Spatial Grounding**: Do vehicles, workers, and equipment approach, turn, stop, "
+            "and maintain ground contact plausibly without teleportation, hovering, sliding, or clipping?\n"
+            "3. **HUD-to-World Sync**: Do visible progress bars, status labels, and telemetry readouts match "
+            "what is physically occurring in the 3D scene at the exact same timestamp?\n"
+            "4. **Genre Contract & Immersion**: Does the sequence feel grounded for a hard-sci-fi engineering "
+            "simulation, or does any transition feel jarring, shortcut-like, or immersion-breaking?\n\n"
+            "Calibrated 3-Outcome Classification (strictly avoid false positives AND avoid rationalizing breaks):\n"
+            "- `VERIFIED_CAUSAL_BREAK` (P0 if core loop breaks immersion/causality egregiously; P1 if continuity/contact "
+            "is visibly weak or inconsistent): Use ONLY when timestamps positively demonstrate broken physical causality "
+            "across the frames.\n"
+            "- `ACCEPTABLE_GENRE_ABSTRACTION` (P2 or non-blocking note): Deliberate tactical UI readability aids "
+            "(selection rings, pre-placement previews, time-scale speed-up `3x/6x`).\n"
+            "- `INSUFFICIENT_VISUAL_EVIDENCE`: Use explicitly when sampling gaps (`maxGap`), camera occlusion, or "
+            "clip boundaries prevent confirming cause-and-effect. Never fabricate unseen defects.\n\n"
+            "Required output format (concise, skip praise):\n"
+            "### 1. Chronological Observation Log\n"
+            "Bullet list of `[t=+Xs -> t=+Ys]` describing exactly what visibly happens in full frame and close-up ROI.\n"
+            "### 2. Findings Table\n"
+            "| # | Severity | Classification | Timestamp | Observable Evidence | Player Immersion Impact |\n"
+            "### 3. Top Immersion-Breaking Moments (up to 3, or 'None — physical causality holds')\n"
+            "### 4. Overall Verdict\n"
+            "Grade (`A / B / C / D`) and final line: `EXIT_GATE: PASS`, `EXIT_GATE: FAIL`, or `EXIT_GATE: INSUFFICIENT_EVIDENCE`."
+        )
     if preset == "hud-slop":
         return (
             "Grade these unannotated game screenshots as a ruthless Steam player and Lead UI/UX Director "
@@ -385,13 +420,28 @@ def run_critique_command(args: argparse.Namespace) -> int:
     )
     prompt = build_critique_prompt(args.preset)
 
+    blind_arg = getattr(args, "blind_names", None)
+    use_blind_names = (args.preset == "diegetic-plausibility") if blind_arg is None else bool(blind_arg)
+
     tmp_path: Path | None = None
+    blind_dir: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
             "w", suffix=".md", prefix="localpilot-critique-", delete=False, encoding="utf-8"
         ) as tf:
             tf.write(prompt)
             tmp_path = Path(tf.name)
+
+        attached_frames = list(resolved_frames)
+        if use_blind_names:
+            blind_dir = Path(tempfile.mkdtemp(prefix="localpilot-blind-"))
+            attached_frames = []
+            for idx, src_str in enumerate(resolved_frames, start=1):
+                src_p = Path(src_str)
+                ext = src_p.suffix.lower() or ".jpg"
+                dst_p = blind_dir / f"evidence_{idx:02d}{ext}"
+                shutil.copy2(src_p, dst_p)
+                attached_frames.append(str(dst_p))
 
         cmd = [
             "node",
@@ -409,7 +459,7 @@ def run_critique_command(args: argparse.Namespace) -> int:
             cmd.extend(["--model", args.model])
         if args.thinking:
             cmd.extend(["--thinking", args.thinking])
-        for frame_path in resolved_frames:
+        for frame_path in attached_frames:
             cmd.extend(["--at", frame_path])
 
         if args.dry_run:
@@ -418,14 +468,16 @@ def run_critique_command(args: argparse.Namespace) -> int:
                 "action": "critique",
                 "dryRun": True,
                 "preset": args.preset,
+                "blindNames": use_blind_names,
                 "frames": resolved_frames,
+                "attachedFrames": attached_frames,
                 "command": cmd,
                 "prompt": prompt,
             }
             if args.json:
                 print(json.dumps(payload, ensure_ascii=False, indent=2))
             else:
-                print(f"[play:critique] dry-run preset={args.preset} frames={len(resolved_frames)}")
+                print(f"[play:critique] dry-run preset={args.preset} frames={len(resolved_frames)} blind={use_blind_names}")
             return 0
 
         if not agy_pi_bin.exists():
@@ -450,7 +502,9 @@ def run_critique_command(args: argparse.Namespace) -> int:
             "ok": ok,
             "action": "critique",
             "preset": args.preset,
+            "blindNames": use_blind_names,
             "frames": resolved_frames,
+            "attachedFrames": attached_frames,
             "exitCode": proc.returncode,
             "result": parsed if parsed is not None else stdout,
             "stderr": (proc.stderr or "").strip(),
@@ -469,3 +523,5 @@ def run_critique_command(args: argparse.Namespace) -> int:
                 tmp_path.unlink(missing_ok=True)
             except OSError:
                 pass
+        if blind_dir is not None:
+            shutil.rmtree(blind_dir, ignore_errors=True)

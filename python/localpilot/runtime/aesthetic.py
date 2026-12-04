@@ -189,11 +189,14 @@ def _render_rubric_prompt(
             ]
         )
 
-    lines.append("## 4. 三层待审截图清单（请逐图核查）")
+    has_action_clips = any(f.get("layer") == "action_clips" for f in frames)
+    layer_count_label = "四层" if has_action_clips else "三层"
+    lines.append(f"## 4. {layer_count_label}待审截图清单（请逐图核查）")
     layer_titles = [
         ("asset_2x2", "Layer A — 单体资产 2×2 隔离转盘（造型轮廓 / 比例 / PBR 材质 / 接缝穿模）"),
         ("terrain_lighting", "Layer B — 地形、光影与多角度扫拍（地表层次 / 昼夜与沙尘暴氛围 / 接缝与对比度）"),
         ("ui_ux", "Layer C — UI/UX 冷读与交互态（信息层级 / 留白对齐 / 航天工业质感 / 反 AI 廉价感）"),
+        ("action_clips", "Layer D — 动态物理因果与过程连贯性（Action-Clip 全景时序分镜 + 近景 ROI 特写）"),
         ("explicit", "附加指定截图"),
     ]
     for layer_key, title in layer_titles:
@@ -209,17 +212,35 @@ def _render_rubric_prompt(
             )
         lines.append("")
 
+    if has_action_clips:
+        lines.extend(
+            [
+                "### 动态物理因果判定标准（Layer D 强制遵循，防误报与防和稀泥）",
+                "- `VERIFIED_CAUSAL_BREAK`（P0/P1）：仅当分镜时间戳 `[t=+Xs -> t=+Ys]` 正面呈现物理因果断裂（如无施工载具/工具接触即凭空生成或推进进度、相邻帧瞬间跳变完工、车辆瞬移/悬空/穿模、HUD 状态与 3D 画面矛盾）时判出。",
+                "- `ACCEPTABLE_GENRE_ABSTRACTION`（不阻断/P2）：合理的策略可读性辅助（选中圈、预选虚影、`3x/6x` 变速）。",
+                "- `INSUFFICIENT_VISUAL_EVIDENCE`：采样间隔（`maxGap`）、遮挡或片段截断导致无法判定因果时明确声明，严禁脑补未拍到的缺陷。",
+                "",
+            ]
+        )
+
+    dim_count_label = "五维" if has_action_clips else "四维"
+    dim_rows = [
+        "| UI/UX 信息层级与质感 | A/B/C/D | ... |",
+        "| 资产造型与材质表现 | A/B/C/D | ... |",
+        "| 地形与光影氛围 | A/B/C/D | ... |",
+        "| 整体风格统一性 | A/B/C/D | ... |",
+    ]
+    if has_action_clips:
+        dim_rows.append("| 物理因果与题材可信度 | A/B/C/D | ... |")
+
     lines.extend(
         [
             "## 5. 强制输出格式（严格遵守，最多 8 条问题）",
             "",
-            "### A. 四维评级表（A / B / C / D）",
+            f"### A. {dim_count_label}评级表（A / B / C / D）",
             "| 维度 | 评级 | 一句话依据（引用具体帧号） |",
             "| :--- | :---: | :--- |",
-            "| UI/UX 信息层级与质感 | A/B/C/D | ... |",
-            "| 资产造型与材质表现 | A/B/C/D | ... |",
-            "| 地形与光影氛围 | A/B/C/D | ... |",
-            "| 整体风格统一性 | A/B/C/D | ... |",
+            *dim_rows,
             "",
             "### B. 优先级问题清单（按影响从高到低排序，最多 8 条）",
             "| # | 严重度 | 改造成本 | 帧号 | 画面位置 | 问题描述与可执行修改建议 |",
@@ -227,7 +248,7 @@ def _render_rubric_prompt(
             "| 1 | P0/P1/P2 | S/M/L | #01 | 顶栏左侧 | ... |",
             "",
             "### C. 门禁结论（Exit Gate）",
-            "- 放行条件：**0 条审美 P0 且四维评级均 >= B**。",
+            f"- 放行条件：**0 条审美 P0 且{dim_count_label}评级均 >= B**。",
             "- 请在末尾明确输出：`EXIT_GATE: PASS` 或 `EXIT_GATE: FAIL`（附 1 句核心原因）。",
             "",
         ]
@@ -353,6 +374,39 @@ def build_aesthetic_pack(
             phase="sweep",
             caption="multi-angle camera sweep contact sheet",
         )
+
+    # 3b. Layer D: Temporal action-clip filmstrips + close-up ROI storyboards (neutral blind labels)
+    clip_filmstrips = sorted(
+        (p for p in src_dir.glob("clip_*_filmstrip.*") if _is_clean_image(p)),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    clip_pairs_added = 0
+    for fs_path in clip_filmstrips:
+        if clip_pairs_added >= 2 or len(selected) >= max_n:
+            break
+        clip_idx = clip_pairs_added + 1
+        added_full = _add(
+            fs_path,
+            layer="action_clips",
+            slot=f"action_clip_{clip_idx:02d}_full",
+            step=_extract_step_num(fs_path),
+            phase="action_clip",
+            caption=f"action clip #{clip_idx} (full-frame chronological sequence)",
+        )
+        roi_candidate = fs_path.with_name(fs_path.name.replace("_filmstrip.", "_roi."))
+        added_roi = False
+        if _is_clean_image(roi_candidate) and len(selected) < max_n:
+            added_roi = _add(
+                roi_candidate,
+                layer="action_clips",
+                slot=f"action_clip_{clip_idx:02d}_roi",
+                step=_extract_step_num(roi_candidate),
+                phase="action_clip",
+                caption=f"action clip #{clip_idx} (close-up ROI sequence)",
+            )
+        if added_full or added_roi:
+            clip_pairs_added += 1
 
     # Index clean step frames from journal (or directory fallback)
     step_records: list[dict[str, Any]] = []
@@ -574,7 +628,13 @@ def build_aesthetic_pack(
 
     # Materialize resized JPEGs & build manifest
     packed_frames: list[dict[str, Any]] = []
-    layers_index: dict[str, list[str]] = {"asset_2x2": [], "terrain_lighting": [], "ui_ux": [], "explicit": []}
+    layers_index: dict[str, list[str]] = {
+        "asset_2x2": [],
+        "terrain_lighting": [],
+        "ui_ux": [],
+        "action_clips": [],
+        "explicit": [],
+    }
 
     for idx, item in enumerate(selected, start=1):
         src_p = Path(item["sourcePath"])

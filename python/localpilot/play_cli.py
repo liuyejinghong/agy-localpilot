@@ -34,6 +34,7 @@ from .runtime.hygiene import (
 )
 from .runtime.memory import SashMemory
 from .runtime.profiler_sql import discover_hitch_profile_report
+from .runtime.temporal import capture_action_clip
 
 
 def _normalize_coord(val: float) -> float:
@@ -195,6 +196,23 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_sweep.add_argument("--no-sheet", action="store_true", help="Skip stitched contact sheet generation")
     _add_common(p_sweep)
 
+    p_clip = sub.add_parser(
+        "clip",
+        help="Capture continuous temporal action clip + full/ROI dual filmstrips + optional MP4",
+    )
+    p_clip.add_argument("--label", default="action", help="Short slug label for the clip")
+    p_clip.add_argument("--duration", type=float, default=20.0, help="Capture duration in seconds (2..90)")
+    p_clip.add_argument("--fps", type=float, default=1.5, help="Target sampling rate Hz (0.4..4.0)")
+    p_clip.add_argument("--source", default="hd", choices=["hd", "ring"], help="Capture source mode (hd 1080p polling or 960x540 ring)")
+    p_clip.add_argument("--tiles", type=int, default=12, choices=[9, 12], help="Storyboard tile count (9 or 12)")
+    p_clip.add_argument("--focus-xy", nargs=2, type=float, default=None, metavar=("X", "Y"), help="Explicit ROI center in 0..1000 or 0..1 coords")
+    p_clip.add_argument("--click", nargs=2, type=float, default=None, metavar=("X", "Y"), help="Optional trigger click right after t=0 pre-roll")
+    p_clip.add_argument("--button", default="left", choices=["left", "right", "middle"], help="Mouse button for --click trigger")
+    p_clip.add_argument("--key", nargs="+", default=None, help="Optional trigger key(s) right after t=0 pre-roll")
+    p_clip.add_argument("--roi-scale", type=float, default=0.32, help="Normalized ROI width fraction (0.15..0.75)")
+    p_clip.add_argument("--no-mp4", action="store_true", help="Skip ffmpeg MP4 encoding")
+    _add_common(p_clip)
+
     p_audit = sub.add_parser("audit", help="Run deterministic UI/pixel/telemetry/clearance hygiene audit")
     p_audit.add_argument("--phase", default="day", choices=["day", "night", "storm"])
     p_audit.add_argument("--clearance", nargs="*", default=None, help="Optional 3D object name substrings")
@@ -236,11 +254,17 @@ def _build_play_parser() -> argparse.ArgumentParser:
 
     p_critique = sub.add_parser("critique", help="Run offline Tier-2 blind multimodal critique via agy-pi")
     p_critique.add_argument("frames", nargs="+")
-    p_critique.add_argument("--preset", default="full-director", choices=["full-director", "hud-slop", "terrain-3d"])
+    p_critique.add_argument(
+        "--preset",
+        default="full-director",
+        choices=["full-director", "hud-slop", "terrain-3d", "diegetic-plausibility"],
+    )
     p_critique.add_argument("--model", default=None)
     p_critique.add_argument("--thinking", default=None)
     p_critique.add_argument("--timeout-sec", type=int, default=180)
     p_critique.add_argument("--agy-pi", default=None)
+    p_critique.add_argument("--blind-names", dest="blind_names", action="store_true", default=None, help="Scrub filenames to neutral evidence_NN before sending")
+    p_critique.add_argument("--no-blind-names", dest="blind_names", action="store_false", help="Pass original file paths directly")
     p_critique.add_argument("--dry-run", action="store_true")
     p_critique.add_argument("--json", action="store_true")
 
@@ -433,6 +457,63 @@ def _handle_sweep(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
     return 0
 
 
+def _handle_clip(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path) -> int:
+    prefix = _next_step_prefix(out_dir, "clip")
+    focus_xy = (
+        (_normalize_coord(args.focus_xy[0]), _normalize_coord(args.focus_xy[1]))
+        if getattr(args, "focus_xy", None)
+        else None
+    )
+    click_xy = (
+        (_normalize_coord(args.click[0]), _normalize_coord(args.click[1]))
+        if getattr(args, "click", None)
+        else None
+    )
+    res = capture_action_clip(
+        bridge,
+        out_dir,
+        prefix,
+        label=args.label,
+        source=args.source,
+        duration=args.duration,
+        fps=args.fps,
+        tiles=args.tiles,
+        focus_xy=focus_xy,
+        click_xy=click_xy,
+        click_button=args.button,
+        keys=args.key,
+        roi_scale=args.roi_scale,
+        full_res=args.full_res,
+        max_width=args.max_width,
+        max_height=args.max_height,
+        quality=args.quality,
+        no_mp4=args.no_mp4,
+    )
+    last_t = float(res.pop("lastGameT", 0.0))
+    detail_str = (
+        f"label={res['label']} src={res['sourceMode']} "
+        f"duration={res['actualDurationSec']:.1f}s fps={res['actualFps']:.2f}"
+    )
+    mem_fields = _record_play_memory(
+        out_dir,
+        action="clip",
+        detail=detail_str,
+        t=last_t,
+        progressed=res.get("frameCount", 0) >= 2,
+        frame_path=str(res.get("filmstripPath", "")),
+    )
+    payload = {**res, **mem_fields}
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[play:clip] ok=True label={res['label']} src={res['sourceMode']} "
+            f"frames={res['frameCount']} actualFps={res['actualFps']} "
+            f"filmstrip={res['filmstripPath']} roi={res['roiFilmstripPath']}"
+        )
+    return 0
+
+
 def run_play_command(argv: Sequence[str]) -> int:
     parser = _build_play_parser()
     args = parser.parse_args(list(argv))
@@ -457,6 +538,8 @@ def run_play_command(argv: Sequence[str]) -> int:
                 return _handle_audit(bridge, args, out_dir)
             if args.play_cmd == "sweep":
                 return _handle_sweep(bridge, args, out_dir)
+            if args.play_cmd == "clip":
+                return _handle_clip(bridge, args, out_dir)
 
             prefix = _next_step_prefix(out_dir, args.play_cmd)
             if args.play_cmd == "look":
