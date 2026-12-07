@@ -32,19 +32,32 @@ def analyze_frame_pixels(image_bytes: bytes, *, phase: str = "day") -> dict[str,
     lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
 
     mean_lum = float(lum.mean())
+    p10, p50, p90, p95 = (float(x) for x in np.percentile(lum, [10, 50, 90, 95]))
+    hero_ground_contrast_delta = round(p95 - p50, 2)
     dark_ratio = float((lum < 12.0).mean())
     white_ratio = float(((r > 250.0) & (g > 250.0) & (b > 250.0)).mean())
     magenta_ratio = float(((r > 220.0) & (g < 40.0) & (b > 220.0)).mean())
+    bright_cyan_ratio = float(
+        ((np.abs(r - 69.0) <= 25.5) & (np.abs(g - 196.0) <= 25.5) & (np.abs(b - 232.0) <= 25.5)).mean()
+    )
 
     phase_norm = (phase or "day").strip().lower()
     violations: list[dict[str, Any]] = []
 
-    if phase_norm == "day" and mean_lum < 25.0:
+    if phase_norm in ("day", "morning") and mean_lum < 25.0:
         violations.append(
             {
                 "severity": "blocker",
                 "signature": "pixel:day_too_dark",
-                "summary": f"Daytime frame too dark (meanLuminance={mean_lum:.1f} < 25.0)",
+                "summary": f"Daytime frame too dark (phase={phase_norm}, meanLuminance={mean_lum:.1f} < 25.0)",
+            }
+        )
+    elif phase_norm == "dusk" and mean_lum < 15.0:
+        violations.append(
+            {
+                "severity": "blocker",
+                "signature": "pixel:dusk_too_dark",
+                "summary": f"Dusk frame too dark (meanLuminance={mean_lum:.1f} < 15.0)",
             }
         )
     elif phase_norm == "night" and mean_lum < 12.0:
@@ -80,9 +93,15 @@ def analyze_frame_pixels(image_bytes: bytes, *, phase: str = "day") -> dict[str,
         "width": w,
         "height": h,
         "meanLuminance": round(mean_lum, 2),
+        "lumaP10": round(p10, 2),
+        "lumaP50": round(p50, 2),
+        "lumaP90": round(p90, 2),
+        "lumaP95": round(p95, 2),
+        "heroGroundContrastDelta": hero_ground_contrast_delta,
         "darkPixelRatio": round(dark_ratio, 4),
         "overexposedWhiteRatio": round(white_ratio, 4),
         "magentaRatio": round(magenta_ratio, 5),
+        "brightCyanRatio": round(bright_cyan_ratio, 5),
         "violations": violations,
     }
 

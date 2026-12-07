@@ -215,7 +215,7 @@ def _build_play_parser() -> argparse.ArgumentParser:
     _add_common(p_clip)
 
     p_audit = sub.add_parser("audit", help="Run deterministic UI/pixel/telemetry/clearance hygiene audit")
-    p_audit.add_argument("--phase", default="day", choices=["day", "night", "storm"])
+    p_audit.add_argument("--phase", default="day", choices=["day", "morning", "dusk", "night", "storm"])
     p_audit.add_argument("--clearance", nargs="*", default=None, help="Optional 3D object name substrings")
     p_audit.add_argument("--min-fps", type=float, default=30.0)
     p_audit.add_argument("--max-hitch-ms", type=float, default=120.0)
