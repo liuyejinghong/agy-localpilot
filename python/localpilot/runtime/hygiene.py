@@ -6,6 +6,7 @@ backward compatibility with existing callers and tests.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -25,7 +26,6 @@ _MODAL_OR_LOG_TOKENS = (
     "modal",
     "tutorial",
     "tooltip",
-    "management",
     "overlay",
     "settings",
     "save",
@@ -226,6 +226,254 @@ def analyze_ui_ux_hygiene(
     }
 
 
+_DEFAULT_BANNED_JARGON = (
+    "与顶栏一致",
+    "工程资格",
+    "不占用库存",
+    "保存后不自动开工",
+    "开始时重新检查",
+    "已付工时与物料保留",
+    "路线已恢复",
+    "继续原工程",
+    "返回局内",
+    "地球预制套件池",
+    "地球 1/1",
+    "地球 2/2",
+    "本地取材",
+    "单批加工产出",
+    "单趟开采原矿",
+    "入仓暂存",
+    "免矿石",
+    "烧余电",
+    "无损挂起",
+    "配电组【",
+    "已将产线",
+    "取消…",
+    "尚无记录",
+)
+
+_CJK_PHRASE_RE = re.compile(r"[\u4e00-\u9fff]{4,}")
+_TITLE_PARENS_RE = re.compile(r"(?:（[^）]{4,}）|\([^)]{4,}\))")
+_DEAD_ZERO_PLAN_RE = re.compile(r"(?:已保存\s*0\s*/\s*\d+|0\s*/\s*8\s*份计划)")
+_HEADING_NAME_RE = re.compile(r"(?:Caption|Heading|Title)", re.IGNORECASE)
+
+
+def analyze_copy_and_ia_hygiene(
+    elements: Sequence[dict[str, Any]],
+    *,
+    banned_tokens: Sequence[str] = _DEFAULT_BANNED_JARGON,
+    max_phrase_repeats: int = 3,
+    bold_overuse_ratio: float = 0.45,
+) -> dict[str, Any]:
+    """Deterministic copy & IA hygiene across HUD and secondary management panels."""
+    if not elements:
+        return {"available": True, "elementCount": 0, "violations": []}
+
+    visible_els = [
+        el for el in elements if isinstance(el, dict) and el.get("visible", True) and el.get("active", True)
+    ]
+    violations: list[dict[str, Any]] = []
+    seen_sigs: set[str] = set()
+
+    panel_texts: dict[str, list[str]] = {}
+    panel_bold_counts: dict[str, list[bool]] = {}
+    context_has_warning = False
+    context_has_action_button = False
+    has_save_plan_button = False
+
+    for el in visible_els:
+        name = str(el.get("name") or "unknown")
+        path = str(el.get("path") or "")
+        kind = str(el.get("kind") or el.get("role") or "").lower()
+        text = _normalize_ui_text(str(el.get("text") or ""))
+        hay_id = f"{name} {path}"
+
+        if kind == "button" and el.get("interactable", True):
+            if "SaveNext" in hay_id or "保存计划" in text:
+                has_save_plan_button = True
+            if "ContextScroll" in hay_id or "ContextActions" in hay_id or "Inspector" in hay_id:
+                if not any(close_k in name for close_k in ("Close", "Focus")):
+                    context_has_action_button = True
+
+        if any(w in name for w in ("WarningStrip", "PrereqStrip", "PrereqLabel", "WarningLabel")):
+            if "ContextScroll" in hay_id or "Inspector" in hay_id:
+                context_has_warning = True
+
+        # 4. Dead void ratio on footer containers (explicit heightPx or containerHeightPx metadata)
+        if "ManagementFooter" in name or "Footer" in name:
+            container_h = float(el.get("containerHeightPx") or el.get("heightPx") or 0.0)
+            child_h = float(el.get("childrenHeightPx") or 0.0)
+            if container_h >= 80.0 and child_h > 0.0 and (child_h / container_h) < 0.45:
+                sig = f"ui_layout:dead_void_ratio:{name}"
+                if sig not in seen_sigs:
+                    seen_sigs.add(sig)
+                    violations.append(
+                        {
+                            "severity": "blocker",
+                            "signature": sig,
+                            "summary": f"Dead void in {name}: children {child_h:.0f}px / container {container_h:.0f}px ({child_h / container_h:.0%})",
+                        }
+                    )
+
+        if not text:
+            continue
+
+        panel_key = "<root>"
+        for seg in path.split("/"):
+            if seg and any(
+                k in seg
+                for k in (
+                    "ContextScroll",
+                    "BuildShelf",
+                    "PlacementEta",
+                    "Inspector",
+                    "SwarmBoard",
+                    "ManagementPanel",
+                    "ManagementBody",
+                    "ManagementFooter",
+                    "PowerBreakerPanel",
+                )
+            ):
+                panel_key = seg
+                break
+        panel_texts.setdefault(panel_key, []).append(text)
+        if "fontBold" in el:
+            panel_bold_counts.setdefault(panel_key, []).append(bool(el.get("fontBold")))
+
+        # 1. Banned designer/manual jargon tokens (Blocker on player-facing panels)
+        for tok in banned_tokens:
+            if tok and tok in text:
+                sig = f"copy:banned_jargon:{name}:{tok}"
+                if sig not in seen_sigs:
+                    seen_sigs.add(sig)
+                    violations.append(
+                        {
+                            "severity": "blocker",
+                            "signature": sig,
+                            "summary": f"Banned designer/debug jargon '{tok}' in {name}: '{text[:64]}'",
+                        }
+                    )
+
+        # 2. Unresolved '--' placeholder inside active placement/inspector cards
+        if "--" in text and any(k in hay_id for k in ("PlacementEta", "ContextScroll", "PlanPower", "Inspector")):
+            sig = f"copy:unresolved_placeholder:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "warning",
+                        "signature": sig,
+                        "summary": f"Unresolved '--' placeholder in {name}: '{text[:64]}'",
+                    }
+                )
+
+        # 3a. Parenthetical manual-prose titles/headings inside management/context panels
+        in_player_panel = any(
+            k in hay_id
+            for k in ("ManagementPanel", "ManagementBody", "ContextScroll", "Inspector", "PowerBreakerPanel")
+        )
+        if in_player_panel and _HEADING_NAME_RE.search(name) and _TITLE_PARENS_RE.search(text):
+            sig = f"copy:title_parentheses:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "blocker",
+                        "signature": sig,
+                        "summary": f"Parenthetical explanation in heading {name}: '{text[:64]}'",
+                    }
+                )
+
+        # 3b. Semicolon developer/legal disclaimer prose inside player labels
+        if in_player_panel and "Tooltip" not in hay_id and "；" in text:
+            sig = f"copy:label_semicolon:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "blocker",
+                        "signature": sig,
+                        "summary": f"Semicolon disclaimer/debug prose in {name}: '{text[:64]}'",
+                    }
+                )
+
+        # 3c. Dead zero-capacity legacy feature (e.g. '已保存 0/8 份计划')
+        if _DEAD_ZERO_PLAN_RE.search(text) and not has_save_plan_button:
+            sig = f"ui_ia:dead_zero_feature:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "blocker",
+                        "signature": sig,
+                        "summary": f"Dead zero-capacity legacy feature in {name}: '{text[:64]}'",
+                    }
+                )
+
+    # 5. Actionable warning check in ContextScroll
+    if context_has_warning and not context_has_action_button:
+        sig = "ui_ia:warning_without_action:ContextScroll"
+        if sig not in seen_sigs:
+            seen_sigs.add(sig)
+            violations.append(
+                {
+                    "severity": "warning",
+                    "signature": sig,
+                    "summary": "ContextScroll displays a warning/prerequisite strip with no actionable button",
+                }
+            )
+
+    # 6. Bold overuse ratio check per panel
+    for panel, flags in panel_bold_counts.items():
+        if len(flags) >= 6:
+            ratio = sum(1 for f in flags if f) / len(flags)
+            if ratio > bold_overuse_ratio:
+                sig = f"ui_style:bold_overuse:{panel}"
+                if sig not in seen_sigs:
+                    seen_sigs.add(sig)
+                    violations.append(
+                        {
+                            "severity": "warning",
+                            "signature": sig,
+                            "summary": f"Panel '{panel}' bold text density {ratio:.0%} exceeds {bold_overuse_ratio:.0%} ({sum(flags)}/{len(flags)})",
+                        }
+                    )
+
+    # 7. Single-panel CJK 4-gram phrase repetition (>= max_phrase_repeats distinct elements repeating same 4-char phrase)
+    for panel, texts in panel_texts.items():
+        if panel == "<root>" or len(texts) < max_phrase_repeats:
+            continue
+        counts: dict[str, int] = {}
+        for t in texts:
+            seen_in_el: set[str] = set()
+            for m in _CJK_PHRASE_RE.finditer(t):
+                run = m.group(0)
+                for i in range(0, len(run) - 3):
+                    gram = run[i : i + 4]
+                    if gram not in seen_in_el:
+                        seen_in_el.add(gram)
+                        counts[gram] = counts.get(gram, 0) + 1
+        for phrase, cnt in sorted(counts.items(), key=lambda kv: -kv[1]):
+            if cnt >= max_phrase_repeats:
+                sig = f"copy:phrase_repetition:{panel}:{phrase}"
+                if sig not in seen_sigs:
+                    seen_sigs.add(sig)
+                    violations.append(
+                        {
+                            "severity": "warning",
+                            "signature": sig,
+                            "summary": f"Panel '{panel}' repeats phrase '{phrase}' across {cnt} elements",
+                        }
+                    )
+                    break  # One representative repetition warning per panel
+
+    return {
+        "available": True,
+        "elementCount": len(visible_els),
+        "violations": violations,
+    }
+
+
 def detect_progress_stall(
     samples: Sequence[dict[str, Any]],
     *,
@@ -396,12 +644,54 @@ def run_hygiene_audit(
             }
         )
 
+    for item in ui_audit.get("maskedClipped") or []:
+        clip_b = float(item.get("clipBottomPx") or 0.0)
+        clip_r = float(item.get("clipRightPx") or 0.0)
+        blockers.append(
+            {
+                "category": "visual_ui",
+                "severity": "blocker",
+                "signature": f"ui_masked_clip:{item.get('name', 'unknown')}",
+                "summary": (
+                    f"Masked panel clips TMP_Text '{item.get('name')}' "
+                    f"(bottom={clip_b:.1f}px, right={clip_r:.1f}px): {item.get('text')}"
+                ),
+            }
+        )
+    scene_hygiene = ui_audit.get("sceneHygiene") or {}
+    if isinstance(scene_hygiene, dict):
+        proc_trim = int(scene_hygiene.get("proceduralTrimMeshCount") or 0)
+        if proc_trim > 0:
+            blockers.append(
+                {
+                    "category": "visual_ui",
+                    "severity": "blocker",
+                    "signature": "scene:procedural_trim_mesh",
+                    "summary": f"Detected {proc_trim} procedural DontSave mesh(es) bound to TrimSheet material (UV stretch risk)",
+                }
+            )
+        overlay_lines = int(scene_hygiene.get("activeOverlayLineCount") or 0)
+        if overlay_lines > 16:
+            warnings.append(
+                {
+                    "category": "visual_ui",
+                    "severity": "warning",
+                    "signature": "scene:ground_ring_clutter",
+                    "summary": f"Excessive world-space overlay rings active ({overlay_lines} > 16)",
+                }
+            )
+
     ui_ux_audit: dict[str, Any] = {"available": False, "violations": []}
+    copy_hygiene_audit: dict[str, Any] = {"available": False, "violations": []}
     try:
         snap = bridge.ui_snapshot()
         if isinstance(snap, dict):
-            ui_ux_audit = analyze_ui_ux_hygiene(snap.get("elements") or [])
+            els = snap.get("elements") or []
+            ui_ux_audit = analyze_ui_ux_hygiene(els)
             for v in ui_ux_audit.get("violations") or []:
+                warnings.append({"category": "visual_ui", **v})
+            copy_hygiene_audit = analyze_copy_and_ia_hygiene(els)
+            for v in copy_hygiene_audit.get("violations") or []:
                 warnings.append({"category": "visual_ui", **v})
     except BridgeError as exc:
         warnings.append({"signature": "audit:ui_snapshot_unavailable", "summary": str(exc)})
@@ -578,6 +868,7 @@ def run_hygiene_audit(
         "warnings": warnings,
         "uiAudit": ui_audit,
         "uiUxAudit": ui_ux_audit,
+        "copyHygieneAudit": copy_hygiene_audit,
         "pixelAudit": pixel_audit,
         "boundsAudit": bounds_audit,
         "telemetry": telemetry_raw,

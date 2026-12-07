@@ -264,10 +264,10 @@ def test_aesthetic_pack_layer_d_enables_5d_rubric_and_preserves_4d_without_clips
     (dir_4d / "step_001_look.jpg").write_bytes(_make_scene_jpeg((120, 100, 80), size=(640, 360)))
     res_4d = build_aesthetic_pack(dir_4d, stage="p1")
     rubric_4d = Path(res_4d["rubricPromptPath"]).read_text(encoding="utf-8")
-    assert "四维评级表" in rubric_4d
+    assert "五维评级表" in rubric_4d
     assert "物理因果与题材可信度" not in rubric_4d
 
-    # Case 2: With Layer D action clips -> 5D rubric + neutral blind captions (no label leak)
+    # Case 2: With Layer D action clips -> 6D rubric + neutral blind captions (no label leak)
     dir_5d = tmp_path / "play_5d"
     dir_5d.mkdir()
     (dir_5d / "step_001_look.jpg").write_bytes(_make_scene_jpeg((120, 100, 80), size=(640, 360)))
@@ -276,7 +276,7 @@ def test_aesthetic_pack_layer_d_enables_5d_rubric_and_preserves_4d_without_clips
     res_5d = build_aesthetic_pack(dir_5d, stage="p1")
     rubric_5d = Path(res_5d["rubricPromptPath"]).read_text(encoding="utf-8")
     assert res_5d["layers"].get("action_clips") == 2
-    assert "五维评级表" in rubric_5d
+    assert "六维评级表" in rubric_5d
     assert "物理因果与题材可信度" in rubric_5d
     assert "VERIFIED_CAUSAL_BREAK" in rubric_5d
     assert "solar" not in rubric_5d.lower()

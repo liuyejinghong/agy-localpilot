@@ -49,6 +49,7 @@ namespace LocalPilot.Bridge
             public float MaxX;
             public float MaxY;
             public bool IsMasked;
+            public bool FontBold;
             public string ExtraValue;
             public GameObject? UguiObject;
             public VisualElement? UitkElement;
@@ -83,6 +84,7 @@ namespace LocalPilot.Bridge
                 w.WriteKeyString("text", el.Text, true);
                 w.WriteKeyBool("interactable", el.Interactable, true);
                 w.WriteKeyBool("visible", el.Visible, true);
+                w.WriteKeyBool("fontBold", el.FontBold, true);
                 w.WriteKeyNumber("nx", el.Nx, true, 4);
                 w.WriteKeyNumber("ny", el.Ny, true, 4);
                 w.WriteKeyNumber("cx", el.Nx, true, 4);
@@ -372,6 +374,8 @@ namespace LocalPilot.Bridge
                     else if (sel is Dropdown legacyDd) { kind = "dropdown"; extra = legacyDd.value.ToString(); }
 
                     // Mark direct label children as seen so we don't duplicate button text as standalone text
+                    var childTmp = go.GetComponentInChildren<TMP_Text>(false);
+                    bool childBold = childTmp != null && (childTmp.fontStyle & FontStyles.Bold) != 0;
                     MarkChildTextSeen(go, seen);
 
                     result.Add(new UiElementInfo
@@ -388,6 +392,7 @@ namespace LocalPilot.Bridge
                         Px = r.Px, Py = r.Py,
                         MinX = r.MinX, MinY = r.MinY, MaxX = r.MaxX, MaxY = r.MaxY,
                         IsMasked = HasMaskAncestor(go),
+                        FontBold = childBold,
                         ExtraValue = extra,
                         UguiObject = go
                     });
@@ -418,6 +423,7 @@ namespace LocalPilot.Bridge
                         Px = r.Px, Py = r.Py,
                         MinX = r.MinX, MinY = r.MinY, MaxX = r.MaxX, MaxY = r.MaxY,
                         IsMasked = HasMaskAncestor(go),
+                        FontBold = (txt.fontStyle & FontStyles.Bold) != 0,
                         ExtraValue = string.Empty,
                         UguiObject = go
                     });
@@ -448,6 +454,7 @@ namespace LocalPilot.Bridge
                         Px = r.Px, Py = r.Py,
                         MinX = r.MinX, MinY = r.MinY, MaxX = r.MaxX, MaxY = r.MaxY,
                         IsMasked = HasMaskAncestor(go),
+                        FontBold = txt.fontStyle == FontStyle.Bold || txt.fontStyle == FontStyle.BoldAndItalic,
                         ExtraValue = string.Empty,
                         UguiObject = go
                     });
@@ -502,16 +509,30 @@ namespace LocalPilot.Bridge
 
         private static bool HasMaskAncestor(GameObject go)
         {
+            return FindNearestMaskAncestor(go, out _) != null;
+        }
+
+        private static RectTransform? FindNearestMaskAncestor(GameObject go, out ScrollRect? scrollRect)
+        {
+            scrollRect = null;
             Transform? t = go.transform.parent;
+            RectTransform? maskRt = null;
             while (t != null)
             {
-                if (t.TryGetComponent<RectMask2D>(out var rm) && rm.enabled)
-                    return true;
-                if (t.TryGetComponent<Mask>(out var m) && m.enabled)
-                    return true;
+                if (maskRt == null)
+                {
+                    if ((t.TryGetComponent<RectMask2D>(out var rm) && rm.enabled)
+                        || (t.TryGetComponent<Mask>(out var m) && m.enabled))
+                    {
+                        maskRt = t as RectTransform;
+                    }
+                }
+                if (scrollRect == null && t.TryGetComponent<ScrollRect>(out var sr) && sr.enabled)
+                    scrollRect = sr;
+                if (maskRt != null && scrollRect != null) break;
                 t = t.parent;
             }
-            return false;
+            return maskRt;
         }
 
         private static bool IsCanvasGroupVisible(GameObject go)
@@ -1148,6 +1169,7 @@ namespace LocalPilot.Bridge
             var textHygiene = new List<(string name, string path, string text, string token)>();
             var textOverflows = new List<(string name, string path, string text, float overflowX, float overflowY, float rectW, float renderedW)>();
             var textOverlaps = new List<(string a, string b, string textA, string textB, float overlapX, float overlapY, string kind)>();
+            var maskedClipped = new List<(string name, string path, string text, float clipBottomPx, float clipRightPx)>();
 
             // 1. Out-of-bounds & Text Hygiene
             for (int i = 0; i < elements.Count; i++)
@@ -1273,6 +1295,33 @@ namespace LocalPilot.Bridge
 
                 if (hasGlyphBounds)
                 {
+                    RectTransform? maskRt = FindNearestMaskAncestor(txt.gameObject, out ScrollRect? scrollRect);
+                    bool isMasked = maskRt != null;
+                    if (maskRt != null && maskedClipped.Count < maxPerCat && TryComputeRect(maskRt, cam, sw, sh, true, out var maskBounds))
+                    {
+                        bool hasVisibleScrollbar = scrollRect != null && scrollRect.verticalScrollbar != null
+                            && scrollRect.verticalScrollbar.gameObject.activeInHierarchy;
+                        bool atTopOrStatic = scrollRect == null || scrollRect.verticalNormalizedPosition >= 0.95f;
+                        if (atTopOrStatic && !hasVisibleScrollbar)
+                        {
+                            float clipBottom = (gMinY < maskBounds.MinY - 3.0f && gMaxY > maskBounds.MinY + 2.0f)
+                                ? (maskBounds.MinY - gMinY)
+                                : 0f;
+                            float clipRight = (gMaxX > maskBounds.MaxX + 3.0f && gMinX < maskBounds.MaxX - 2.0f)
+                                ? (gMaxX - maskBounds.MaxX)
+                                : 0f;
+                            if (clipBottom > 3.0f || clipRight > 3.0f)
+                            {
+                                maskedClipped.Add((
+                                    txt.gameObject.name,
+                                    BuildHierarchyPath(txt.transform),
+                                    TrimText(txt.text, 120),
+                                    clipBottom,
+                                    clipRight));
+                            }
+                        }
+                    }
+
                     tmpEntries.Add(new TmpRenderedEntry
                     {
                         Txt = txt,
@@ -1283,7 +1332,7 @@ namespace LocalPilot.Bridge
                         GMinY = gMinY,
                         GMaxX = gMaxX,
                         GMaxY = gMaxY,
-                        IsMasked = HasMaskAncestor(txt.gameObject),
+                        IsMasked = isMasked,
                         ShortText = TrimText(txt.text, 80)
                     });
                 }
@@ -1412,8 +1461,42 @@ namespace LocalPilot.Bridge
                 }
             }
 
+            // 3. Scene hygiene: count active world-space overlay rings and procedural DontSave trim-sheet meshes
+            int activeOverlayLineCount = 0;
+            int proceduralTrimMeshCount = 0;
+#if UNITY_6000_4_OR_NEWER
+            var allLines = UnityEngine.Object.FindObjectsByType<LineRenderer>(FindObjectsInactive.Exclude);
+            var allMeshRenderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
+#else
+            var allLines = UnityEngine.Object.FindObjectsByType<LineRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var allMeshRenderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+#endif
+            for (int i = 0; i < allLines.Length; i++)
+            {
+                LineRenderer lr = allLines[i];
+                if (lr == null || !lr.enabled || !lr.gameObject.activeInHierarchy || lr.positionCount < 8) continue;
+                string ln = lr.gameObject.name;
+                if (ln.IndexOf("Line", StringComparison.OrdinalIgnoreCase) >= 0
+                    || ln.IndexOf("Circle", StringComparison.OrdinalIgnoreCase) >= 0
+                    || ln.IndexOf("Ring", StringComparison.OrdinalIgnoreCase) >= 0)
+                    activeOverlayLineCount++;
+            }
+            for (int i = 0; i < allMeshRenderers.Length; i++)
+            {
+                MeshRenderer mr = allMeshRenderers[i];
+                if (mr == null || !mr.enabled || !mr.gameObject.activeInHierarchy) continue;
+                var mf = mr.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null || mf.sharedMesh.hideFlags != HideFlags.DontSave) continue;
+                var mat = mr.sharedMaterial;
+                if (mat == null || string.IsNullOrEmpty(mat.name)) continue;
+                if (mat.name.StartsWith("Mat_Hull_", StringComparison.Ordinal)
+                    || mat.name.StartsWith("Mat_Mech_", StringComparison.Ordinal)
+                    || mat.name.StartsWith("Trim_", StringComparison.Ordinal))
+                    proceduralTrimMeshCount++;
+            }
+
             int total = outOfBounds.Count + truncatedText.Count + overlaps.Count + textHygiene.Count
-                + textOverflows.Count + textOverlaps.Count;
+                + textOverflows.Count + textOverlaps.Count + maskedClipped.Count + proceduralTrimMeshCount;
             w.BeginObject();
             w.WriteKeyInt("screenWidth", sw, false);
             w.WriteKeyInt("screenHeight", sh, true);
@@ -1521,6 +1604,30 @@ namespace LocalPilot.Bridge
                 w.EndObject();
             }
             w.EndArray();
+
+            w.Comma();
+            w.WriteKey("maskedClipped");
+            w.BeginArray();
+            for (int i = 0; i < maskedClipped.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = maskedClipped[i];
+                w.BeginObject();
+                w.WriteKeyString("name", item.name, false);
+                w.WriteKeyString("path", item.path, true);
+                w.WriteKeyString("text", item.text, true);
+                w.WriteKeyNumber("clipBottomPx", item.clipBottomPx, true, 1);
+                w.WriteKeyNumber("clipRightPx", item.clipRightPx, true, 1);
+                w.EndObject();
+            }
+            w.EndArray();
+
+            w.Comma();
+            w.WriteKey("sceneHygiene");
+            w.BeginObject();
+            w.WriteKeyInt("activeOverlayLineCount", activeOverlayLineCount, false);
+            w.WriteKeyInt("proceduralTrimMeshCount", proceduralTrimMeshCount, true);
+            w.EndObject();
             w.EndObject();
         }
 
