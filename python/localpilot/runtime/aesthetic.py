@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -190,13 +191,15 @@ def _render_rubric_prompt(
         )
 
     has_action_clips = any(f.get("layer") == "action_clips" for f in frames)
-    layer_count_label = "四层" if has_action_clips else "三层"
-    lines.append(f"## 4. {layer_count_label}待审截图清单（请逐图核查）")
+    has_secondary_menus = any(f.get("layer") == "secondary_menus" for f in frames)
+    layer_count_label = "五层" if (has_action_clips and has_secondary_menus) else ("四层" if (has_action_clips or has_secondary_menus) else "三层")
+    lines.append(f"## 4. {layer_count_label}待审截图清单（请逐图核查，严禁参考历史轮次分数）")
     layer_titles = [
         ("asset_2x2", "Layer A — 单体资产 2×2 隔离转盘（造型轮廓 / 比例 / PBR 材质 / 接缝穿模）"),
         ("terrain_lighting", "Layer B — 地形、光影与多角度扫拍（地表层次 / 昼夜与沙尘暴氛围 / 接缝与对比度）"),
-        ("ui_ux", "Layer C — UI/UX 冷读与交互态（信息层级 / 留白对齐 / 航天工业质感 / 反 AI 廉价感）"),
+        ("ui_ux", "Layer C — 主界面 HUD 与交互态（信息层级 / 留白对齐 / 航天工业质感 / 模糊后层级可读性）"),
         ("action_clips", "Layer D — 动态物理因果与过程连贯性（Action-Clip 全景时序分镜 + 近景 ROI 特写）"),
+        ("secondary_menus", "Layer E — 次级菜单与实体检视卡（底栏 / 物资 / 工程与车队 / 研究 / 矿点与工厂检视）"),
         ("explicit", "附加指定截图"),
     ]
     for layer_key, title in layer_titles:
@@ -223,9 +226,10 @@ def _render_rubric_prompt(
             ]
         )
 
-    dim_count_label = "五维" if has_action_clips else "四维"
+    dim_count_label = "六维" if has_action_clips else "五维"
     dim_rows = [
-        "| UI/UX 信息层级与质感 | A/B/C/D | ... |",
+        "| UI/UX 信息层级与质感（含模糊层级检验） | A/B/C/D | ... |",
+        "| 品类 UX、玩家心智与可操作性（逐页考核） | A/B/C/D | ... |",
         "| 资产造型与材质表现 | A/B/C/D | ... |",
         "| 地形与光影氛围 | A/B/C/D | ... |",
         "| 整体风格统一性 | A/B/C/D | ... |",
@@ -235,9 +239,15 @@ def _render_rubric_prompt(
 
     lines.extend(
         [
+            "### 任务式盲审校验（必答，答不出具体点击目标即判 FAIL）",
+            "- 矿点/生产帧：这座矿现在为什么不产或产去哪？玩家下一步应该点哪个按钮？",
+            "- 次级管理帧：当前是否有死功能、内部事务日志、免责声明或无操作出口的警告条？",
+            "- 科技/研究帧：能否一眼看出前置关系、解锁能力与当前余电是否支撑？",
+            "- 视觉层级检验：把文字模糊后，主操作按钮与次级说明的层级是否依然清晰（无加粗泛滥/色义冲突）？",
+            "",
             "## 5. 强制输出格式（严格遵守，最多 8 条问题）",
             "",
-            f"### A. {dim_count_label}评级表（A / B / C / D）",
+            f"### A. {dim_count_label}评级表（A / B / C / D；逐界面考核，禁止用平均分掩盖次级页 C/D）",
             "| 维度 | 评级 | 一句话依据（引用具体帧号） |",
             "| :--- | :---: | :--- |",
             *dim_rows,
@@ -248,7 +258,7 @@ def _render_rubric_prompt(
             "| 1 | P0/P1/P2 | S/M/L | #01 | 顶栏左侧 | ... |",
             "",
             "### C. 门禁结论（Exit Gate）",
-            f"- 放行条件：**0 条审美 P0 且{dim_count_label}评级均 >= B**。",
+            f"- 放行条件：**0 条审美/UX P0、全部必选次级页无缺漏、且{dim_count_label}评级均 >= B**。",
             "- 请在末尾明确输出：`EXIT_GATE: PASS` 或 `EXIT_GATE: FAIL`（附 1 句核心原因）。",
             "",
         ]
@@ -267,6 +277,9 @@ def build_aesthetic_pack(
     max_frames: int = 10,
     max_width: int = 1600,
     quality: int = 88,
+    classifier: str = "auto",
+    classifier_resolution: str = "low",
+    decision_engine: Any | None = None,
 ) -> dict[str, Any]:
     """Bundle a 3-layer clean screenshot pack + manifest.json + rubric_prompt.md offline."""
     src_dir = Path(play_dir).expanduser().resolve()
@@ -325,6 +338,7 @@ def build_aesthetic_pack(
         step: int | None = None,
         phase: str = "",
         caption: str = "",
+        visual: dict[str, Any] | None = None,
     ) -> bool:
         if path is None or len(selected) >= max_n:
             return False
@@ -332,16 +346,17 @@ def build_aesthetic_pack(
         if not _is_clean_image(resolved) or resolved in seen_paths:
             return False
         seen_paths.add(resolved)
-        selected.append(
-            {
-                "layer": layer,
-                "slot": _slug(slot),
-                "sourcePath": str(resolved),
-                "step": step,
-                "phase": phase,
-                "caption": caption or resolved.name,
-            }
-        )
+        entry: dict[str, Any] = {
+            "layer": layer,
+            "slot": _slug(slot),
+            "sourcePath": str(resolved),
+            "step": step,
+            "phase": phase,
+            "caption": caption or resolved.name,
+        }
+        if visual:
+            entry["visualClass"] = visual
+        selected.append(entry)
         return True
 
     # 1. Layer A: Isolated 2x2 asset turntables
@@ -442,33 +457,127 @@ def build_aesthetic_pack(
                 }
             )
 
+    # Optional Gemini Decision 1 visual slot classification (auto by default; falls back cleanly if no API key)
+    classifier_mode = (classifier or "auto").strip().lower()
+    classifier_meta: dict[str, Any] = {
+        "mode": classifier_mode,
+        "usedDecision1": False,
+        "classifiedCount": 0,
+        "errorCount": 0,
+        "totalInputTokens": 0,
+        "estimatedCostUsd": 0.0,
+    }
+    if classifier_mode == "auto" and decision_engine is None and not (
+        os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY")
+    ):
+        classifier_meta["fallbackReason"] = "GOOGLE_API_KEY / GEMINI_API_KEY not set"
+    elif classifier_mode in ("decision1", "auto") and step_records:
+        try:
+            from .decision_gate import classify_aesthetic_frames
+
+            cls_res = classify_aesthetic_frames(
+                step_records,
+                engine=decision_engine,
+                resolution=classifier_resolution,
+            )
+            by_path = cls_res.get("byPath") or {}
+            cls_errors = cls_res.get("errors") or []
+            if not by_path and cls_errors:
+                first_err = str(cls_errors[0].get("error") or "Decision 1 frame classification failed")
+                if classifier_mode == "decision1":
+                    raise RuntimeError(first_err)
+                classifier_meta["fallbackReason"] = first_err
+            for rec in step_records:
+                v = by_path.get(str(rec["path"]))
+                if v:
+                    rec["visual"] = v
+            classifier_meta.update(
+                {
+                    "usedDecision1": bool(by_path),
+                    "model": cls_res.get("model", "gemini-decision-1"),
+                    "resolution": cls_res.get("resolution", classifier_resolution),
+                    "classifiedCount": int(cls_res.get("classifiedCount", 0)),
+                    "errorCount": int(cls_res.get("errorCount", 0)),
+                    "totalInputTokens": int(cls_res.get("totalInputTokens", 0)),
+                    "estimatedCostUsd": float(cls_res.get("estimatedCostUsd", 0.0)),
+                }
+            )
+        except Exception as exc:
+            if classifier_mode == "decision1":
+                raise
+            classifier_meta["fallbackReason"] = str(exc)
+
+    def _visual_role(rec: dict[str, Any], min_conf: float = 0.65) -> str:
+        vis = rec.get("visual")
+        if isinstance(vis, dict) and float(vis.get("sceneRoleConfidence", 0.0)) >= min_conf:
+            return str(vis.get("sceneRole") or "")
+        return ""
+
+    def _visual_lighting(rec: dict[str, Any], min_conf: float = 0.65) -> str:
+        vis = rec.get("visual")
+        if isinstance(vis, dict) and float(vis.get("lightingConfidence", 0.0)) >= min_conf:
+            return str(vis.get("lighting") or "")
+        return ""
+
+    def _visual_settled(rec: dict[str, Any], min_prob: float = 0.60) -> bool:
+        vis = rec.get("visual")
+        if not isinstance(vis, dict):
+            return True
+        return float(vis.get("settledProb", 1.0)) >= min_prob
+
     # 4. Layer C: Cold-read UI/UX key milestones (title -> opening HUD -> build/placement -> inspector)
     if step_records:
-        first = step_records[0]
+        title_rec = next(
+            (r for r in step_records if _visual_role(r) == "title_screen" and _visual_settled(r)),
+            step_records[0],
+        )
         _add(
-            first["path"],
+            title_rec["path"],
             layer="ui_ux",
             slot="title_or_entry",
-            step=first["step"],
-            phase=first["phase"],
-            caption=f"step {first['step']} ({first['action'] or 'initial'})",
+            step=title_rec["step"],
+            phase=title_rec["phase"],
+            caption=f"step {title_rec['step']} ({title_rec['action'] or 'initial'})",
+            visual=title_rec.get("visual"),
         )
 
         def _is_exit_or_menu_step(rec: dict[str, Any]) -> bool:
+            vrole = _visual_role(rec)
+            if vrole == "pause_or_system_modal":
+                return True
+            if vrole in (
+                "gameplay_hud",
+                "build_or_placement",
+                "mgmt_materials",
+                "mgmt_works",
+                "mgmt_research",
+                "entity_inspector",
+            ):
+                return False
             act = (rec.get("action") or "").strip().lower()
             det = (rec.get("detail") or "").strip().lower()
             ph = (rec.get("phase") or "").strip().lower()
             if act == "key" and ("escape" in det or "esc" in det):
                 return True
-            if any(tok in ph for tok in ("pause", "menu", "title")):
+            if any(tok in ph for tok in ("management", "inventory", "materials", "works", "research", "fleet", "base")):
+                return False
+            if any(tok in ph for tok in ("pause", "title", "quit", "exit")):
                 return True
             return False
 
-        # First gameplay step (preferring opening/sol1/hud or first non-pause/non-escape step after title)
+        # First gameplay step (preferring visual gameplay_hud, then opening/sol1/hud or first non-pause/non-escape step)
+        non_title_records = [r for r in step_records if r["path"] not in seen_paths]
         opening = next(
             (
                 r
-                for r in step_records[1:]
+                for r in non_title_records
+                if _visual_role(r) == "gameplay_hud" and _visual_settled(r)
+            ),
+            None,
+        ) or next(
+            (
+                r
+                for r in non_title_records
                 if not _is_exit_or_menu_step(r)
                 and any(tok in (r.get("phase") or "").lower() for tok in ("opening", "sol1", "hud"))
             ),
@@ -476,13 +585,13 @@ def build_aesthetic_pack(
         ) or next(
             (
                 r
-                for r in step_records[1:]
+                for r in non_title_records
                 if not _is_exit_or_menu_step(r) and "phase_shift" in (r.get("reasons") or [])
             ),
             None,
         ) or next(
-            (r for r in step_records[1:] if not _is_exit_or_menu_step(r)),
-            step_records[1] if len(step_records) > 1 else None,
+            (r for r in non_title_records if not _is_exit_or_menu_step(r)),
+            non_title_records[0] if non_title_records else None,
         )
         if opening:
             _add(
@@ -492,10 +601,30 @@ def build_aesthetic_pack(
                 step=opening["step"],
                 phase=opening["phase"],
                 caption=f"step {opening['step']} ({opening['phase'] or opening['action']})",
+                visual=opening.get("visual"),
             )
 
         # Build / placement / breaker / inspector interaction frames (prefer latest settled non-escape step per phase)
-        ui_keywords = ("build", "place", "solar", "breaker", "inspect", "hover", "inventory", "management")
+        ui_keywords = (
+            "build",
+            "place",
+            "solar",
+            "breaker",
+            "inspect",
+            "hover",
+            "inventory",
+            "management",
+            "research",
+            "firmware",
+            "work",
+            "fleet",
+            "mine",
+            "warehouse",
+            "factory",
+            "dock",
+            "materials",
+            "base",
+        )
         ui_picks = 0
         seen_ui_phases: set[str] = set()
         ui_candidates = [r for r in step_records[1:] if not _is_exit_or_menu_step(r)]
@@ -513,6 +642,49 @@ def build_aesthetic_pack(
                 -r["step"],
             )
         )
+
+        # Layer E: Secondary menus & core entity inspector coverage slots
+        required_secondary_slots = (
+            ("mgmt_materials", "mgmt_materials", ("materials", "inventory", "mgmt_materials")),
+            ("mgmt_works", "mgmt_works", ("works", "fleet", "mgmt_works")),
+            ("mgmt_research", "mgmt_research", ("research", "firmware", "mgmt_research")),
+            ("inspector_mine", "entity_inspector", ("mine", "inspector_mine")),
+            ("bottom_dock", "build_or_placement", ("dock", "breaker", "bottom_dock")),
+        )
+        matched_secondary_slots: set[str] = set()
+        for slot_name, target_vrole, kws in required_secondary_slots:
+            if len(selected) >= max_n:
+                break
+            match = next(
+                (
+                    r
+                    for r in reversed(ui_candidates)
+                    if r["path"] not in seen_paths
+                    and _visual_role(r) == target_vrole
+                    and _visual_settled(r)
+                ),
+                None,
+            ) or next(
+                (
+                    r
+                    for r in reversed(ui_candidates)
+                    if r["path"] not in seen_paths
+                    and any(kw in f"{r['phase']} {r['action']} {r['path'].stem}".lower() for kw in kws)
+                ),
+                None,
+            )
+            if match:
+                if _add(
+                    match["path"],
+                    layer="secondary_menus",
+                    slot=slot_name,
+                    step=match["step"],
+                    phase=match["phase"],
+                    caption=f"step {match['step']} ({match['phase'] or match['action']})",
+                    visual=match.get("visual"),
+                ):
+                    matched_secondary_slots.add(slot_name)
+
         for rec in ui_candidates:
             if ui_picks >= 3 or len(selected) >= max_n:
                 break
@@ -534,15 +706,26 @@ def build_aesthetic_pack(
                         seen_ui_phases.add(ph_key)
 
     # 5. Layer B (part 2): Distinct lighting / weather frames (storm, night, dusk, day)
-    for kw, slot_name in (
-        ("storm", "storm_lighting"),
-        ("night", "night_lighting"),
-        ("dusk", "dusk_lighting"),
-        ("day", "day_lighting"),
+    for kw, target_vlight, slot_name in (
+        ("storm", "day_storm", "storm_lighting"),
+        ("night", "night", "night_lighting"),
+        ("dusk", "dusk_or_dawn", "dusk_lighting"),
+        ("day", "day_clear", "day_lighting"),
     ):
         if len(selected) >= max_n:
             break
-        if kw == "storm":
+        match = next(
+            (
+                r
+                for r in reversed(step_records)
+                if r["path"] not in seen_paths
+                and _visual_lighting(r) == target_vlight
+                and _visual_settled(r)
+                and _visual_role(r) != "pause_or_system_modal"
+            ),
+            None,
+        )
+        if match is None and kw == "storm":
             storm_matches = [
                 r
                 for r in reversed(step_records)
@@ -559,7 +742,7 @@ def build_aesthetic_pack(
                 ),
                 storm_matches[0] if storm_matches else None,
             )
-        else:
+        elif match is None:
             match = next(
                 (
                     r
@@ -590,6 +773,7 @@ def build_aesthetic_pack(
                 step=match["step"],
                 phase=match["phase"],
                 caption=f"step {match['step']} ({match['phase'] or kw})",
+                visual=match.get("visual"),
             )
 
     # Include latest audit frame if distinct
@@ -633,6 +817,7 @@ def build_aesthetic_pack(
         "terrain_lighting": [],
         "ui_ux": [],
         "action_clips": [],
+        "secondary_menus": [],
         "explicit": [],
     }
 
@@ -641,7 +826,7 @@ def build_aesthetic_pack(
         dest_name = f"{idx:02d}_{item['layer']}_{item['slot']}.jpg"
         dest_p = out_dir / dest_name
         w, h = _pack_image(src_p, dest_p, max_width=max_width, quality=quality)
-        record = {
+        record: dict[str, Any] = {
             "index": idx,
             "layer": item["layer"],
             "slot": item["slot"],
@@ -653,6 +838,8 @@ def build_aesthetic_pack(
             "phase": item["phase"],
             "caption": item["caption"],
         }
+        if item.get("visualClass"):
+            record["visualClass"] = item["visualClass"]
         packed_frames.append(record)
         layers_index.setdefault(item["layer"], []).append(str(dest_p))
 
@@ -667,6 +854,10 @@ def build_aesthetic_pack(
     rubric_path = out_dir / "rubric_prompt.md"
     rubric_path.write_text(rubric_text, encoding="utf-8")
 
+    required_slots_all = ("mgmt_materials", "mgmt_works", "mgmt_research", "inspector_mine", "bottom_dock")
+    present_slots = {f["slot"] for f in packed_frames}
+    missing_required_slots = [s for s in required_slots_all if s not in present_slots]
+
     manifest = {
         "schema": AESTHETIC_PACK_SCHEMA,
         "generatedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -676,6 +867,8 @@ def build_aesthetic_pack(
         "styleBiblePath": str(style_path) if style_path else "",
         "frameCount": len(packed_frames),
         "layers": layers_index,
+        "missingRequiredSlots": missing_required_slots,
+        "classifier": classifier_meta,
         "frames": packed_frames,
         "auditSummary": audit_summary,
         "rubricPromptPath": str(rubric_path),
@@ -691,6 +884,7 @@ def build_aesthetic_pack(
         "destDir": str(out_dir),
         "stage": manifest["stage"],
         "frameCount": len(packed_frames),
+        "classifier": classifier_meta,
         "layers": {k: len(v) for k, v in layers_index.items() if v},
         "frames": [f["packedPath"] for f in packed_frames],
     }

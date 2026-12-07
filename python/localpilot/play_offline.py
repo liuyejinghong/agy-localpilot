@@ -160,6 +160,8 @@ def run_aesthetic_pack_command(args: argparse.Namespace) -> int:
             max_frames=args.max_frames,
             max_width=args.max_width,
             quality=args.quality,
+            classifier=getattr(args, "classifier", "auto"),
+            classifier_resolution=getattr(args, "classifier_resolution", "low"),
         )
     except Exception as exc:
         emit_payload({"ok": False, "action": "aesthetic-pack", "error": str(exc)}, args.json)
@@ -330,6 +332,38 @@ def run_flip_gate_command(args: argparse.Namespace) -> int:
             f"pairs={res['pairCount']} maxMeanFLIP={res['maxMeanFLIPError']:.4f} | {res['reason']}"
         )
     if args.fail_on_regression and res["decision"] == "visual_regression_alert":
+        return 1
+    return 0
+
+
+def run_decision_gate_command(args: argparse.Namespace) -> int:
+    # Lazy import keeps stdlib-only localpilot.cli entry points free of optional SDK dependencies
+    from .runtime.decision_gate import run_decision_gate
+
+    try:
+        res = run_decision_gate(
+            args.targets,
+            preset=args.preset,
+            resolution=args.resolution,
+            defect_threshold=args.defect_threshold,
+            min_confidence=args.min_confidence,
+            max_workers=args.max_workers,
+            out_dir=args.out,
+            dry_run=args.dry_run,
+        )
+    except Exception as exc:
+        emit_payload({"ok": False, "action": "gate", "error": str(exc)}, args.json)
+        return 2
+
+    payload = {"action": "gate", **res}
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[play:gate] preset={res.get('preset')} decision={res.get('decision')} "
+            f"skipDeep={res.get('skipDeepCritique')} | {res.get('reason', '')}"
+        )
+    if args.fail_on_defect and res.get("decision") == "escalate_defect_detected":
         return 1
     return 0
 

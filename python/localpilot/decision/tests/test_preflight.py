@@ -30,9 +30,13 @@ def _snap(
 
 
 def test_preflight_36gb_m3_pro() -> None:
-    pf = evaluate_preflight(_snap(total_gb=36, avail_gb=18))
+    pf = evaluate_preflight(_snap(total_gb=36, avail_gb=18, gemini_ok=True))
     assert pf["ok"] is True
-    assert pf["recommendedTier"] == "balanced"
+    assert pf["recommendedTier"] == "cloud"
+
+    # Without Gemini API key, 36GB M3 Pro falls back to local balanced tier
+    pf_no_key = evaluate_preflight(_snap(total_gb=36, avail_gb=18, gemini_ok=False))
+    assert pf_no_key["recommendedTier"] == "balanced"
 
     best = pf["tiers"]["best"]
     assert best["localAllowed"] is False

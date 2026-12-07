@@ -346,11 +346,11 @@ def evaluate_preflight(snapshot: HostSnapshot) -> dict[str, Any]:
         "cloud": evaluate_tier("cloud", snapshot),
     }
 
-    # Pick overall default recommendation.
-    if tiers["balanced"]["localAllowed"]:
-        default_tier = "balanced"
-    elif snapshot.gemini_api_key_present:
+    # Pick overall default recommendation (prefer zero-local-overhead cloud gemini-decision-1 when API key is configured).
+    if snapshot.gemini_api_key_present:
         default_tier = "cloud"
+    elif tiers["balanced"]["localAllowed"]:
+        default_tier = "balanced"
     elif snapshot.colab_authenticated:
         default_tier = "best"
     else:

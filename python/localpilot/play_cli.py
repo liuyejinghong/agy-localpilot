@@ -19,6 +19,7 @@ from .play_offline import (
     record_play_memory as _record_play_memory,
     run_aesthetic_pack_command as _run_aesthetic_pack_command,
     run_critique_command as _run_critique_command,
+    run_decision_gate_command as _run_decision_gate_command,
     run_flip_gate_command as _run_flip_gate_command,
     run_memory_command as _run_memory_command,
     run_profile_hitches_command as _run_profile_hitches_command,
@@ -233,6 +234,8 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_aesthetic.add_argument("--max-frames", type=int, default=10)
     p_aesthetic.add_argument("--max-width", type=int, default=1600)
     p_aesthetic.add_argument("--quality", type=int, default=88)
+    p_aesthetic.add_argument("--classifier", default="auto", choices=["auto", "decision1", "heuristic"])
+    p_aesthetic.add_argument("--classifier-resolution", default="low", choices=["low", "medium", "high"])
     p_aesthetic.add_argument("--json", action="store_true")
 
     p_reflect = sub.add_parser("reflect", help="Fold recent SASH sliding window into an episodic memory entry (offline)")
@@ -287,6 +290,18 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_flip.add_argument("--ppd", type=float, default=67.0)
     p_flip.add_argument("--fail-on-regression", action="store_true")
     p_flip.add_argument("--json", action="store_true")
+
+    p_gate = sub.add_parser("gate", help="Run fast Tier-0.5 Gemini Decision 1 video/visual pre-gate (offline)")
+    p_gate.add_argument("targets", nargs="+", help="MP4 video, clip_*_meta.json, screenshot(s), or aesthetic_pack dir")
+    p_gate.add_argument("--preset", default="auto", choices=["auto", "clip-plausibility", "visual-redlines"])
+    p_gate.add_argument("--resolution", default=None, choices=["low", "medium", "high", "ultra_high"])
+    p_gate.add_argument("--defect-threshold", type=float, default=0.65)
+    p_gate.add_argument("--min-confidence", type=float, default=0.70)
+    p_gate.add_argument("--max-workers", type=int, default=4)
+    p_gate.add_argument("--out", default=None, help="Optional directory to save decision_gate_report.json")
+    p_gate.add_argument("--fail-on-defect", action="store_true", help="Exit 1 when escalate_defect_detected")
+    p_gate.add_argument("--dry-run", action="store_true")
+    p_gate.add_argument("--json", action="store_true")
 
     return parser
 
@@ -520,6 +535,7 @@ def run_play_command(argv: Sequence[str]) -> int:
 
     offline_dispatch = {
         "critique": _run_critique_command,
+        "gate": _run_decision_gate_command,
         "profile-hitches": _run_profile_hitches_command,
         "flip-gate": _run_flip_gate_command,
         "reflect": _run_reflect_command,

@@ -115,7 +115,7 @@ export function writeJsonAtomic(filePath, data) {
 
 export function defaultConfig() {
   return {
-    selectedTier: 'balanced',
+    selectedTier: 'cloud',
     executionHost: 'auto',
   };
 }

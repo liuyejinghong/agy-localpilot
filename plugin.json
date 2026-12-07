@@ -1,8 +1,8 @@
 {
   "name": "agy-localpilot",
   "displayName": "Agy LocalPilot",
-  "version": "0.2.0",
-  "description": "Zero-idle-overhead game playtesting pilot for Antigravity: 3-tier SystemOne decision engine with 30% developer-machine preflight, Colab GPU tunnel management, deduplicated 4-category issue feed, and real-time Unity telemetry sparklines.",
+  "version": "0.3.0",
+  "description": "Zero-idle-overhead Unity 6 game playtesting pilot for Antigravity: default gemini-decision-1 multimodal engine & Tier-0.5 video/visual pre-gate, blind Computer-Use playtester with SASH memory, 30% host preflight, and zero-GC telemetry.",
   "logo": "assets/logo.svg",
   "license": "MIT",
   "author": {

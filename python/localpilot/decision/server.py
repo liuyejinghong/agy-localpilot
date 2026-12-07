@@ -90,7 +90,7 @@ class DecisionServiceState:
         self._total_ram_bytes = max(detect_memory_bytes()[0], 1)
 
         saved_tier, saved_host = load_saved_tier_config()
-        resolved_tier = tier or saved_tier or "balanced"
+        resolved_tier = tier or saved_tier or "cloud"
         resolved_host = host if host is not None else (saved_host if tier is None else None)
         if resolved_host in (None, "", "auto"):
             resolved_host = self._default_host_for_tier(resolved_tier)
@@ -288,7 +288,7 @@ def create_http_server(
                     return
                 if path == "/v1/tier":
                     result = state.switch_tier(
-                        tier=str(body.get("tier", "balanced")),
+                        tier=str(body.get("tier", "cloud")),
                         host=body.get("host"),
                         model=body.get("model"),
                         force_local=bool(body.get("force_local", False)),

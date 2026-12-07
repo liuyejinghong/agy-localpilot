@@ -611,7 +611,7 @@ class Runner:
                 "tier": health.get("tier", cfg.get("selectedTier", "unknown")),
                 "host": health.get("host", cfg.get("executionHost", "unknown")),
                 "model": health.get("model", "unknown"),
-                "selectedTier": cfg.get("selectedTier", "balanced"),
+                "selectedTier": cfg.get("selectedTier", "cloud"),
                 "executionHost": cfg.get("executionHost", "auto"),
             }
             warmup_stage = str(health.get("warmupStage", "ready"))
@@ -620,7 +620,7 @@ class Runner:
                 "tier": "utility",
                 "host": "inproc",
                 "model": "utility",
-                "selectedTier": cfg.get("selectedTier", "balanced"),
+                "selectedTier": cfg.get("selectedTier", "cloud"),
                 "executionHost": cfg.get("executionHost", "auto"),
             }
             warmup_stage = "ready"

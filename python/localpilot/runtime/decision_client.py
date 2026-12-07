@@ -99,18 +99,24 @@ class DecisionClient:
         questions: dict[str, Any],
         images_jpeg: Sequence[bytes] = (),
         images_b64: Sequence[str] = (),
+        media: Sequence[dict[str, Any]] = (),
+        media_resolution: str | None = None,
     ) -> dict[str, Any]:
         encoded_images = list(images_b64)
         for img in images_jpeg:
             if img:
                 encoded_images.append(base64.b64encode(img).decode("ascii"))
-        payload = {
+        payload: dict[str, Any] = {
             "session_id": session_id,
             "static_prefix": static_prefix,
             "state": state,
             "images_b64": encoded_images,
             "questions": questions,
         }
+        if media:
+            payload["media"] = list(media)
+        if media_resolution:
+            payload["media_resolution"] = media_resolution
         return self._http_json("POST", "/v1/decide", payload)
 
     def choose_utility(

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agy-localpilot"
-version = "0.1.0"
+version = "0.3.0"
 description = "Low-overhead Unity 6 autonomous playtesting runtime and 3-tier SystemOne Decision Engine"
 requires-python = ">=3.12"
 dependencies = [
@@ -16,7 +16,7 @@ dev = [
     "pytest>=8.3.0",
 ]
 cloud = [
-    "google-genai>=1.0.0",
+    "google-genai>=3.2.0",
     "socksio>=1.0.0",
 ]
 local = [

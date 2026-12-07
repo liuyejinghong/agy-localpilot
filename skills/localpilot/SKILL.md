@@ -23,22 +23,18 @@ Binary path:
 AGY_LP="$HOME/.gemini/config/plugins/agy-localpilot/bin/agy-localpilot.mjs"
 ```
 
-### Preflight & 30% Developer-Machine Rule
+### Preflight & Default Decision Engine (`gemini-decision-1`)
 
-Always check machine readiness before launching a local model:
+- **Default Tier**: `cloud` (`gemini-decision-1`) is the default engine across `run`, `aesthetic-pack`, and `gate` (**0% local RAM / 0% local GPU**, 100% benchmark accuracy, ~380 ms latency, native image/video/audio/PDF support, `$0.10 / 1M` input tokens & `$0` output). You do **not** need to switch tiers manually unless working fully offline.
+- **30% Rule (when using local/Colab tiers)**: Always check machine readiness via `node "$AGY_LP" doctor [--json]` before enabling a local model (`estimatedLocalRamBytes <= 30% totalRam`, `<= 50% availRam`, `estimatedGpuDutyPct <= 30%`):
+  - `cloud` (`gemini-decision-1`, **default**): `0%` local RAM / GPU.
+  - `balanced` (9B/4B, `<= 5.4 GB`): offline local fallback on 36 GB Apple Silicon (`~15% <= 30%`).
+  - `best` (27B, ~16.5 GB): requires `>= 64 GB` RAM locally; auto-routes to **Colab GPU** on 36 GB Mac.
 
-```bash
-node "$AGY_LP" doctor [--json]
-```
-
-- **30% Rule**: A tier is allowed on the developer's local machine **only** if `estimatedLocalRamBytes <= 30% totalRam`, `<= 50% availRam`, and `estimatedGpuDutyPct <= 30%`.
-  - `best` (27B, ~16.5 GB): requires `>= 64 GB` RAM locally; on 36 GB Mac (`46% > 30%`) it automatically recommends **Colab GPU**.
-  - `balanced` (9B/4B, `<= 5.4 GB`): greenlit locally on 36 GB Apple Silicon (`~15% <= 30%`).
-  - `cloud` (`gemini-decision-1`): `0%` local RAM.
-
-Switch tier or execution host (persisted to `~/.cache/agy-localpilot/config.json`):
+Switch tier or execution host only when overriding the default (persisted to `~/.cache/agy-localpilot/config.json`):
 
 ```bash
+node "$AGY_LP" tier cloud --host auto [--json]
 node "$AGY_LP" tier balanced --host auto [--json]
 node "$AGY_LP" tier best --host colab [--json]
 ```
@@ -65,9 +61,18 @@ node "$AGY_LP" regress --project <unity-project-dir> --suite <suite.py[:symbol]>
 node "$AGY_LP" stop --colab [--json]
 ```
 
-## 3. Two-Tier Mandatory Blind Visual Verification Gate
+## 3. Four-Tier Mandatory Blind Verification Funnel
 
-Never self-grade game screenshots in your main context where your own expectations cause confirmation bias. Every playtest or `visual_ui` issue must pass **Tier 1**, and **every release or human-handoff sign-off MUST pass Tier 2**:
+Never self-grade game screenshots in your main context where your own expectations cause confirmation bias. Execute verification in funnel order so cheap deterministic & Decision 1 checks filter routine iterations before escalating to scarce Opus / external critics:
+
+### Tier 0 — Deterministic Hygiene & Pixel Gate (Zero Token)
+- Run `play audit` (UI bounds, TMP overflow/overlap/masked-clip, copy/IA hygiene, pixel luminance, 3D clearance, hitch attribution) and `play flip-gate` (NVlabs FLIP pixel-diff short-circuit against golden frames).
+
+### Tier 0.5 — Default `gemini-decision-1` Multimodal Pre-Gate (`play aesthetic-pack` + `play gate`)
+- `play aesthetic-pack` defaults to `--classifier auto`, automatically using `gemini-decision-1` (`resolution="low"`) to classify day/storm/dusk/night lighting, title/HUD/secondary menus, and skip pause modals directly from pixels (seamless fallback to heuristics if no API key).
+- Run `play gate` on native `clip_*.mp4` / `clip_*_meta.json` (`--preset clip-plausibility`, 10 parallel zero-spoiler checks) and on `aesthetic_pack` (`--preset visual-redlines`, 9 parallel UI/render checks).
+  - When `play gate` returns `decision: "pass_skip_deep_critique"` (`skipDeepCritique: true`), routine iterations can skip expensive Opus / `agy-pi` deep critique.
+  - When `play gate` returns `escalate_defect_detected`, `escalate_low_confidence`, or `escalate_safety_blocked` — or for any **release / human-handoff sign-off** — escalate to Tier 1 / Tier 2.
 
 ### Tier 1 — Fast Defect Check (`frame-describer` Subagent)
 1. Collect the captured keyframe paths from `~/.cache/agy-localpilot/runs/<runId>/` (or `active_run.json`'s `latestFramePath` and issue `framePath` entries).
@@ -129,8 +134,12 @@ node "$AGY_LP" play memory --out "$PLAY_DIR" --json
 # 5. Coordinator post-run deterministic hygiene audit (UI bounds/TMP rendered-bounds overflows & glyph/sibling overlaps/truncation/text tokens + UI/UX prose-wall, sibling overlap & duplicate disabled buttons + pixel luminance/blowout/magenta + 3D clearance + FPS/hitch auto-attribution from frames.csv + journal.jsonl + playtesterMemory)
 node "$AGY_LP" play audit --phase day --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" [--frames-csv <frames.csv>] --json
 
-# 6. Offline 3-layer aesthetic review pack bundler (manifest.json + rubric_prompt.md + clean resized frames for Claude Opus 5.5 Medium or external critics; excludes *_grid.jpg)
+# 6. Offline 5-layer aesthetic review pack bundler (defaults to --classifier auto using gemini-decision-1 visual slot classification; falls back cleanly to heuristic if no API key)
 node "$AGY_LP" play aesthetic-pack --out "$PLAY_DIR" [--style-bible <style.md>] [--stage p0|p1|p2|release] [--assets <2x2.png> ...] --json
+
+# 6b. Offline Tier-0.5 fast Gemini Decision 1 pre-gate (native MP4 Layer D physical-causality OR aesthetic_pack visual redlines; skips deep Opus/agy-pi critique when high-confidence clean)
+node "$AGY_LP" play gate "$PLAY_DIR/clip_step_006_clip_build_site_meta.json" --preset clip-plausibility --json
+node "$AGY_LP" play gate "$PLAY_DIR/aesthetic_pack" --preset visual-redlines --json
 
 # 7. Offline Tier-2 blind multimodal critique (via agy-pi, no Unity connection required)
 node "$AGY_LP" play critique "$PLAY_DIR/step_001_look.jpg" "$PLAY_DIR/step_005_sweep_full_sheet.jpg" --preset full-director --json

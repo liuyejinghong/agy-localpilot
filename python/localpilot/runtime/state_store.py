@@ -152,11 +152,11 @@ class StateStore:
 
     def read_config(self) -> dict[str, Any]:
         if not self.config_path.exists():
-            return {"selectedTier": "balanced", "executionHost": "auto"}
+            return {"selectedTier": "cloud", "executionHost": "auto"}
         try:
             return json.loads(self.config_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            return {"selectedTier": "balanced", "executionHost": "auto"}
+            return {"selectedTier": "cloud", "executionHost": "auto"}
 
     def write_active_run(self, state: ActiveRunState | dict[str, Any]) -> None:
         payload = state.to_dict() if isinstance(state, ActiveRunState) else dict(state)
