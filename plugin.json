@@ -1,7 +1,7 @@
 {
   "name": "agy-localpilot",
   "displayName": "Agy LocalPilot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zero-idle-overhead Unity 6 game playtesting pilot for Antigravity: default gemini-decision-1 multimodal engine & Tier-0.5 video/visual pre-gate, blind Computer-Use playtester with SASH memory, 30% host preflight, and zero-GC telemetry.",
   "logo": "assets/logo.svg",
   "license": "MIT",

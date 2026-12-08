@@ -34,6 +34,9 @@ def record_play_memory(
     outcome: str = "ok",
     grid_xy: tuple[int, int] | None = None,
     frame_path: str = "",
+    expectation: str = "",
+    contradiction: str = "",
+    idle_wait_sec: float = 0.0,
 ) -> dict[str, Any]:
     mem_path, journal_path = memory_paths(out_dir)
     mem = SashMemory.load(mem_path)
@@ -46,6 +49,9 @@ def record_play_memory(
         outcome=outcome,
         grid_xy=grid_xy,
         frame_path=frame_path,
+        expectation=expectation,
+        contradiction=contradiction,
+        idle_wait_sec=idle_wait_sec,
     )
     mem.save(mem_path)
     SashMemory.append_journal(
@@ -96,6 +102,9 @@ def run_reflect_command(args: argparse.Namespace) -> int:
         bugs=args.bug or (),
         reasons=pending_status.reasons or ["manual"],
         keep_recent=args.keep_recent,
+        contradictions=getattr(args, "contradiction", None) or (),
+        idle_wait_sec=float(getattr(args, "idle_wait_sec", 0.0) or 0.0),
+        boredom_note=getattr(args, "boredom_note", "") or "",
     )
     mem.save(mem_path)
     SashMemory.append_journal(
@@ -162,6 +171,8 @@ def run_aesthetic_pack_command(args: argparse.Namespace) -> int:
             quality=args.quality,
             classifier=getattr(args, "classifier", "auto"),
             classifier_resolution=getattr(args, "classifier_resolution", "low"),
+            triage=getattr(args, "triage", "auto"),
+            gate_report_path=getattr(args, "gate_report", None),
         )
     except Exception as exc:
         emit_payload({"ok": False, "action": "aesthetic-pack", "error": str(exc)}, args.json)
@@ -350,6 +361,9 @@ def run_decision_gate_command(args: argparse.Namespace) -> int:
             max_workers=args.max_workers,
             out_dir=args.out,
             dry_run=args.dry_run,
+            reference_paths=getattr(args, "reference", None),
+            action_desc=getattr(args, "action_desc", "") or "",
+            timeline_path=getattr(args, "timeline", None),
         )
     except Exception as exc:
         emit_payload({"ok": False, "action": "gate", "error": str(exc)}, args.json)

@@ -8,6 +8,8 @@ media, usage/cost reporting, and explicit safety-block error classification.
 from __future__ import annotations
 
 import base64
+import datetime as dt
+import json
 import os
 import threading
 import time
@@ -17,6 +19,7 @@ from typing import Any, Sequence
 from .types import (
     ensure_ssl_certs,
     format_state_text,
+    get_cache_root,
     validate_decide_request,
 )
 
@@ -422,6 +425,23 @@ def _extract_safety_block_code(exc: Exception) -> str | None:
     return None
 
 
+def _append_usage_ledger(entry: dict[str, Any]) -> None:
+    """Append cumulative Decision 1 token/cost telemetry to `<cache>/decision_usage.jsonl`."""
+    if os.environ.get("AGY_LOCALPILOT_DISABLE_USAGE_LOG") == "1":
+        return
+    # During unit tests, write ONLY if caller isolated AGY_LOCALPILOT_CACHE_DIR.
+    if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("AGY_LOCALPILOT_CACHE_DIR"):
+        return
+    try:
+        ledger_path = get_cache_root() / "decision_usage.jsonl"
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n"
+        with ledger_path.open("a", encoding="utf-8") as fh:
+            fh.write(line)
+    except OSError:
+        pass
+
+
 class GeminiCloudDecisionEngine:
     """Calls Google GenAI v1beta `client.decisions.create(model='gemini-decision-1', ...)`."""
 
@@ -498,6 +518,26 @@ class GeminiCloudDecisionEngine:
             dumped = resp.model_dump() if hasattr(resp, "model_dump") else dict(resp)
             answers = _normalize_gemini_answers(dumped.get("answers") or {})
             usage = dumped.get("usage") if isinstance(dumped.get("usage"), dict) else {}
+            cost_usd = estimate_decision_cost_usd(usage)
+
+            modalities = (
+                sorted({str(b.get("type") or "text") for b in gemini_input if isinstance(b, dict)})
+                if isinstance(gemini_input, list)
+                else ["text"]
+            )
+            in_tokens = int(usage.get("total_input_tokens") or usage.get("total_tokens") or 0)
+            _append_usage_ledger(
+                {
+                    "ts": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "model": self.model_id,
+                    "caller": str(request.get("caller") or "decide"),
+                    "inputTokens": in_tokens,
+                    "estimatedCostUsd": cost_usd,
+                    "latencyMs": latency_ms,
+                    "questionCount": len(gemini_questions),
+                    "modalities": modalities,
+                }
+            )
 
             return {
                 "model": self.model_id,
@@ -506,7 +546,7 @@ class GeminiCloudDecisionEngine:
                 "prefix_cached": False,
                 "answers": answers,
                 "usage": usage,
-                "estimated_cost_usd": estimate_decision_cost_usd(usage),
+                "estimated_cost_usd": cost_usd,
             }
         finally:
             if uploaded_files and not keep_uploads and hasattr(client, "files"):
@@ -523,12 +563,14 @@ class GeminiCloudDecisionEngine:
         questions: dict[str, Any],
         timeout_sec: float | None = None,
         keep_uploaded_files: bool = False,
+        caller: str = "decide_multimodal",
     ) -> dict[str, Any]:
         """Convenience wrapper for ordered multimodal blocks (text/image/video/audio/document)."""
         payload: dict[str, Any] = {
             "input_blocks": list(input_blocks),
             "questions": questions,
             "keep_uploaded_files": keep_uploaded_files,
+            "caller": caller,
         }
         if timeout_sec is not None:
             payload["timeout_sec"] = float(timeout_sec)

@@ -1163,7 +1163,19 @@ namespace LocalPilot.Bridge
                 }
             }
 
+            var allowedProcedural = new List<string>();
+            if (args.TryGet("allowedProceduralNames", out var apNode) && apNode.IsArray && apNode.ArrayValue != null)
+            {
+                for (int i = 0; i < apNode.ArrayValue.Count; i++)
+                {
+                    string? tok = apNode.ArrayValue[i].StringValue;
+                    if (!string.IsNullOrEmpty(tok) && !allowedProcedural.Contains(tok!))
+                        allowedProcedural.Add(tok!);
+                }
+            }
+
             var outOfBounds = new List<(string name, string path, float minX, float minY, float maxX, float maxY)>();
+            var proceduralDontSaveMeshes = new List<(string name, string path, string material)>();
             var truncatedText = new List<(string name, string path, string text)>();
             var overlaps = new List<(string a, string b, float ratio)>();
             var textHygiene = new List<(string name, string path, string text, string token)>();
@@ -1461,9 +1473,10 @@ namespace LocalPilot.Bridge
                 }
             }
 
-            // 3. Scene hygiene: count active world-space overlay rings and procedural DontSave trim-sheet meshes
+            // 3. Scene hygiene: count active world-space overlay rings and procedural DontSave meshes
             int activeOverlayLineCount = 0;
             int proceduralTrimMeshCount = 0;
+            int proceduralDontSaveMeshCount = 0;
 #if UNITY_6000_4_OR_NEWER
             var allLines = UnityEngine.Object.FindObjectsByType<LineRenderer>(FindObjectsInactive.Exclude);
             var allMeshRenderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude);
@@ -1486,17 +1499,52 @@ namespace LocalPilot.Bridge
                 MeshRenderer mr = allMeshRenderers[i];
                 if (mr == null || !mr.enabled || !mr.gameObject.activeInHierarchy) continue;
                 var mf = mr.GetComponent<MeshFilter>();
-                if (mf == null || mf.sharedMesh == null || mf.sharedMesh.hideFlags != HideFlags.DontSave) continue;
+                if (mf == null || mf.sharedMesh == null || (mf.sharedMesh.hideFlags & HideFlags.DontSave) == 0) continue;
                 var mat = mr.sharedMaterial;
-                if (mat == null || string.IsNullOrEmpty(mat.name)) continue;
-                if (mat.name.StartsWith("Mat_Hull_", StringComparison.Ordinal)
-                    || mat.name.StartsWith("Mat_Mech_", StringComparison.Ordinal)
-                    || mat.name.StartsWith("Trim_", StringComparison.Ordinal))
+                string matName = mat != null && !string.IsNullOrEmpty(mat.name) ? mat.name : "<none>";
+                if (matName.StartsWith("Mat_Hull_", StringComparison.Ordinal)
+                    || matName.StartsWith("Mat_Mech_", StringComparison.Ordinal)
+                    || matName.StartsWith("Trim_", StringComparison.Ordinal))
+                {
                     proceduralTrimMeshCount++;
+                }
+
+                if (mr.GetComponent<CanvasRenderer>() != null) continue;
+#if LOCALPILOT_UGUI
+                if (mr.GetComponent<TMP_Text>() != null || mr.GetComponent<TMP_SubMesh>() != null) continue;
+#endif
+                string objName = mr.gameObject.name;
+                string objPath = BuildHierarchyPath(mr.transform);
+                bool isBenign = objName.IndexOf("TMP", StringComparison.OrdinalIgnoreCase) >= 0
+                    || objName.IndexOf("TextMeshPro", StringComparison.OrdinalIgnoreCase) >= 0
+                    || objName.IndexOf("ProBuilder", StringComparison.OrdinalIgnoreCase) >= 0
+                    || objPath.IndexOf("TextMeshPro", StringComparison.OrdinalIgnoreCase) >= 0
+                    || objPath.IndexOf("ProBuilder", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!isBenign && allowedProcedural.Count > 0)
+                {
+                    for (int a = 0; a < allowedProcedural.Count; a++)
+                    {
+                        string tok = allowedProcedural[a];
+                        if (objName.IndexOf(tok, StringComparison.OrdinalIgnoreCase) >= 0
+                            || objPath.IndexOf(tok, StringComparison.OrdinalIgnoreCase) >= 0
+                            || matName.IndexOf(tok, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            isBenign = true;
+                            break;
+                        }
+                    }
+                }
+                if (!isBenign)
+                {
+                    proceduralDontSaveMeshCount++;
+                    if (proceduralDontSaveMeshes.Count < 16)
+                        proceduralDontSaveMeshes.Add((objName, objPath, matName));
+                }
             }
 
             int total = outOfBounds.Count + truncatedText.Count + overlaps.Count + textHygiene.Count
-                + textOverflows.Count + textOverlaps.Count + maskedClipped.Count + proceduralTrimMeshCount;
+                + textOverflows.Count + textOverlaps.Count + maskedClipped.Count
+                + proceduralTrimMeshCount + proceduralDontSaveMeshCount;
             w.BeginObject();
             w.WriteKeyInt("screenWidth", sw, false);
             w.WriteKeyInt("screenHeight", sh, true);
@@ -1627,6 +1675,21 @@ namespace LocalPilot.Bridge
             w.BeginObject();
             w.WriteKeyInt("activeOverlayLineCount", activeOverlayLineCount, false);
             w.WriteKeyInt("proceduralTrimMeshCount", proceduralTrimMeshCount, true);
+            w.WriteKeyInt("proceduralDontSaveMeshCount", proceduralDontSaveMeshCount, true);
+            w.Comma();
+            w.WriteKey("proceduralDontSaveMeshes");
+            w.BeginArray();
+            for (int i = 0; i < proceduralDontSaveMeshes.Count; i++)
+            {
+                if (i > 0) w.Comma();
+                var item = proceduralDontSaveMeshes[i];
+                w.BeginObject();
+                w.WriteKeyString("name", item.name, false);
+                w.WriteKeyString("path", item.path, true);
+                w.WriteKeyString("material", item.material, true);
+                w.EndObject();
+            }
+            w.EndArray();
             w.EndObject();
             w.EndObject();
         }

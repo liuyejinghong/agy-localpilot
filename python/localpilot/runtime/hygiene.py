@@ -6,6 +6,7 @@ backward compatibility with existing callers and tests.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any, Sequence
@@ -256,6 +257,21 @@ _CJK_PHRASE_RE = re.compile(r"[\u4e00-\u9fff]{4,}")
 _TITLE_PARENS_RE = re.compile(r"(?:（[^）]{4,}）|\([^)]{4,}\))")
 _DEAD_ZERO_PLAN_RE = re.compile(r"(?:已保存\s*0\s*/\s*\d+|0\s*/\s*8\s*份计划)")
 _HEADING_NAME_RE = re.compile(r"(?:Caption|Heading|Title)", re.IGNORECASE)
+_LOCKED_TAB_SUFFIX_RE = re.compile(r"(?:·\s*锁\s*$|\[locked\])", re.IGNORECASE)
+_NEGATIVE_ZERO_RE = re.compile(r"(?:^|[\s:：(\[/])-0(?:\.0+)?(?=$|[\s/%,，。)\]时h])")
+_FLOWCHART_ARROW_HUD_RE = re.compile(r"[①②③④⑤⑥].*→")
+_CONTROL_MANUAL_PROSE_RE = re.compile(r"(?:当前为手动模式|选上方|选下方|点击下方按钮|请点击左侧|说明[:：]\s*(?:点击|选择))")
+
+
+def _merge_unique_tokens(base: Sequence[str], extra: Sequence[str] | None) -> tuple[str, ...]:
+    out = list(base)
+    seen = set(out)
+    for item in extra or ():
+        s = str(item or "").strip()
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+    return tuple(out)
 
 
 def analyze_copy_and_ia_hygiene(
@@ -264,10 +280,30 @@ def analyze_copy_and_ia_hygiene(
     banned_tokens: Sequence[str] = _DEFAULT_BANNED_JARGON,
     max_phrase_repeats: int = 3,
     bold_overuse_ratio: float = 0.45,
+    rules: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Deterministic copy & IA hygiene across HUD and secondary management panels."""
     if not elements:
         return {"available": True, "elementCount": 0, "violations": []}
+
+    merged_tokens = _merge_unique_tokens(
+        banned_tokens,
+        (rules or {}).get("bannedTokens") if isinstance(rules, dict) else None,
+    )
+    extra_panels = tuple((rules or {}).get("playerPanels") or ()) if isinstance(rules, dict) else ()
+    custom_regexes: list[tuple[str, re.Pattern[str], str, str]] = []
+    for r in ((rules or {}).get("bannedRegexes") or []) if isinstance(rules, dict) else []:
+        if not isinstance(r, dict) or not r.get("pattern"):
+            continue
+        try:
+            custom_regexes.append((
+                str(r.get("id") or "custom"),
+                re.compile(str(r["pattern"])),
+                str(r.get("severity") or "warning"),
+                str(r.get("summary") or "Matched project copy rule"),
+            ))
+        except re.error:
+            continue
 
     visible_els = [
         el for el in elements if isinstance(el, dict) and el.get("visible", True) and el.get("active", True)
@@ -341,7 +377,7 @@ def analyze_copy_and_ia_hygiene(
             panel_bold_counts.setdefault(panel_key, []).append(bool(el.get("fontBold")))
 
         # 1. Banned designer/manual jargon tokens (Blocker on player-facing panels)
-        for tok in banned_tokens:
+        for tok in merged_tokens:
             if tok and tok in text:
                 sig = f"copy:banned_jargon:{name}:{tok}"
                 if sig not in seen_sigs:
@@ -351,6 +387,72 @@ def analyze_copy_and_ia_hygiene(
                             "severity": "blocker",
                             "signature": sig,
                             "summary": f"Banned designer/debug jargon '{tok}' in {name}: '{text[:64]}'",
+                        }
+                    )
+
+        # 1b. Locked tab suffix anti-pattern ('整平 · 锁' / '[LOCKED]')
+        if _LOCKED_TAB_SUFFIX_RE.search(text):
+            sig = f"copy:locked_tab_suffix:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "blocker",
+                        "signature": sig,
+                        "summary": f"Locked state encoded as awkward text suffix in {name}: '{text[:64]}'",
+                    }
+                )
+
+        # 1c. Negative-zero metric formatting ('消耗 -0/时')
+        if _NEGATIVE_ZERO_RE.search(text):
+            sig = f"copy:negative_zero:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "blocker",
+                        "signature": sig,
+                        "summary": f"Negative-zero display in {name}: '{text[:64]}'",
+                    }
+                )
+
+        # 1d. Control manual prose & HUD flowchart arrow prose
+        is_modal_or_log = any(tok in hay_id.lower() for tok in _MODAL_OR_LOG_TOKENS)
+        if not is_modal_or_log and _FLOWCHART_ARROW_HUD_RE.search(text):
+            sig = f"copy:flowchart_hud_prose:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "warning",
+                        "signature": sig,
+                        "summary": f"Flowchart arrow instruction on live HUD in {name}: '{text[:64]}'",
+                    }
+                )
+
+        if _CONTROL_MANUAL_PROSE_RE.search(text):
+            sig = f"copy:control_manual_prose:{name}"
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                violations.append(
+                    {
+                        "severity": "blocker",
+                        "signature": sig,
+                        "summary": f"Self-referential manual prose below/near control {name}: '{text[:64]}'",
+                    }
+                )
+
+        # 1e. Custom project-specific regex rules (from .localpilot/rules.json)
+        for rid, pat, sev, summary_tpl in custom_regexes:
+            if pat.search(text):
+                sig = f"copy:project_rule:{rid}:{name}"
+                if sig not in seen_sigs:
+                    seen_sigs.add(sig)
+                    violations.append(
+                        {
+                            "severity": sev,
+                            "signature": sig,
+                            "summary": f"{summary_tpl} in {name}: '{text[:64]}'",
                         }
                     )
 
@@ -368,10 +470,15 @@ def analyze_copy_and_ia_hygiene(
                 )
 
         # 3a. Parenthetical manual-prose titles/headings inside management/context panels
-        in_player_panel = any(
-            k in hay_id
-            for k in ("ManagementPanel", "ManagementBody", "ContextScroll", "Inspector", "PowerBreakerPanel")
+        player_panel_tokens = (
+            "ManagementPanel",
+            "ManagementBody",
+            "ContextScroll",
+            "Inspector",
+            "PowerBreakerPanel",
+            *extra_panels,
         )
+        in_player_panel = any(k in hay_id for k in player_panel_tokens)
         if in_player_panel and _HEADING_NAME_RE.search(name) and _TITLE_PARENS_RE.search(text):
             sig = f"copy:title_parentheses:{name}"
             if sig not in seen_sigs:
@@ -534,6 +641,70 @@ def detect_progress_stall(
     return violations
 
 
+def _collect_journal_audit_signals(
+    journal_path: Path | None,
+    *,
+    progress_samples: Sequence[dict[str, Any]] | None = None,
+    stall_threshold_sec: float = 30.0,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Extract sweep/input/feedback/restart issues and run detect_progress_stall across samples."""
+    extra_blockers: list[dict[str, Any]] = []
+    extra_warnings: list[dict[str, Any]] = []
+    seen_sigs: set[str] = set()
+    derived_samples: list[dict[str, Any]] = list(progress_samples or ())
+
+    def _push(entry: dict[str, Any], default_cat: str) -> None:
+        sig = str(entry.get("signature") or "").strip()
+        if not sig or sig in seen_sigs:
+            return
+        seen_sigs.add(sig)
+        sev = str(entry.get("severity") or "warning").lower()
+        normalized = {
+            "category": str(entry.get("category") or default_cat),
+            "severity": sev,
+            "signature": sig,
+            "summary": str(entry.get("summary") or sig),
+        }
+        if sev == "blocker":
+            extra_blockers.append(normalized)
+        else:
+            extra_warnings.append(normalized)
+
+    if journal_path is not None and journal_path.is_file():
+        try:
+            lines = journal_path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        for line in lines:
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                rec = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            kind = str(rec.get("kind") or "")
+            if kind in ("sweep", "input_smoke", "action_feedback", "restart_check"):
+                for item in rec.get("blockers") or []:
+                    if isinstance(item, dict):
+                        _push(item, "visual_ui" if kind != "restart_check" else "script_error")
+                for item in rec.get("warnings") or []:
+                    if isinstance(item, dict):
+                        _push(item, "visual_ui")
+            if progress_samples is None and (
+                "progressKey" in rec or (rec.get("activeJobs") is not None and "t" in rec)
+            ):
+                derived_samples.append(rec)
+
+    if len(derived_samples) >= 2:
+        for stall in detect_progress_stall(derived_samples, stall_threshold_sec=stall_threshold_sec):
+            _push(stall, "flow_stall")
+
+    return extra_blockers, extra_warnings
+
+
 def run_hygiene_audit(
     bridge: BridgeClient,
     *,
@@ -550,6 +721,9 @@ def run_hygiene_audit(
     journal_path: Path | str | None = None,
     bridge_started_at: float | None = None,
     hitch_profile_report_path: Path | str | None = None,
+    rules: dict[str, Any] | None = None,
+    progress_samples: Sequence[dict[str, Any]] | None = None,
+    stall_threshold_sec: float = 30.0,
 ) -> dict[str, Any]:
     """Run deterministic UI, pixel, telemetry/findings, hitch-attribution, and optional 3D clearance audit."""
     blockers: list[dict[str, Any]] = []
@@ -559,6 +733,9 @@ def run_hygiene_audit(
     ui_args: dict[str, Any] = {}
     if forbidden_tokens:
         ui_args["forbiddenTokens"] = list(forbidden_tokens)
+    allowed_proc = (rules or {}).get("allowedProceduralNames") if isinstance(rules, dict) else None
+    if allowed_proc:
+        ui_args["allowedProceduralNames"] = list(allowed_proc)
 
     ui_audit: dict[str, Any] = {}
     try:
@@ -670,6 +847,25 @@ def run_hygiene_audit(
                     "summary": f"Detected {proc_trim} procedural DontSave mesh(es) bound to TrimSheet material (UV stretch risk)",
                 }
             )
+        proc_dont_save = int(scene_hygiene.get("proceduralDontSaveMeshCount") or 0)
+        if proc_dont_save > 0:
+            samples = scene_hygiene.get("proceduralDontSaveMeshes") or []
+            sample_desc = ", ".join(
+                f"{m.get('name', '?')}({m.get('material', '?')})"
+                for m in samples[:3]
+                if isinstance(m, dict)
+            )
+            blockers.append(
+                {
+                    "category": "visual_ui",
+                    "severity": "blocker",
+                    "signature": "scene:procedural_dontsave_mesh",
+                    "summary": (
+                        f"Detected {proc_dont_save} unregistered procedural DontSave mesh(es)"
+                        + (f": {sample_desc}" if sample_desc else "")
+                    ),
+                }
+            )
         overlay_lines = int(scene_hygiene.get("activeOverlayLineCount") or 0)
         if overlay_lines > 16:
             warnings.append(
@@ -689,10 +885,18 @@ def run_hygiene_audit(
             els = snap.get("elements") or []
             ui_ux_audit = analyze_ui_ux_hygiene(els)
             for v in ui_ux_audit.get("violations") or []:
-                warnings.append({"category": "visual_ui", **v})
-            copy_hygiene_audit = analyze_copy_and_ia_hygiene(els)
+                entry = {"category": "visual_ui", **v}
+                if str(v.get("severity", "")).lower() == "blocker":
+                    blockers.append(entry)
+                else:
+                    warnings.append(entry)
+            copy_hygiene_audit = analyze_copy_and_ia_hygiene(els, rules=rules)
             for v in copy_hygiene_audit.get("violations") or []:
-                warnings.append({"category": "visual_ui", **v})
+                entry = {"category": "visual_ui", **v}
+                if str(v.get("severity", "")).lower() == "blocker":
+                    blockers.append(entry)
+                else:
+                    warnings.append(entry)
     except BridgeError as exc:
         warnings.append({"signature": "audit:ui_snapshot_unavailable", "summary": str(exc)})
 
@@ -859,6 +1063,15 @@ def run_hygiene_audit(
             blockers.append(f)
         elif sev == "warning":
             warnings.append(f)
+
+    resolved_journal = Path(journal_path).expanduser() if journal_path else None
+    j_blockers, j_warnings = _collect_journal_audit_signals(
+        resolved_journal,
+        progress_samples=progress_samples,
+        stall_threshold_sec=stall_threshold_sec,
+    )
+    blockers.extend(j_blockers)
+    warnings.extend(j_warnings)
 
     return {
         "passed": len(blockers) == 0,

@@ -65,17 +65,49 @@ namespace LocalPilot.Bridge
             Application.logMessageReceivedThreaded += OnLogMessageThreaded;
         }
 
+        private static bool ContainsOrdinalIgnoreCase(string haystack, string needle)
+            => haystack.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+
         private void OnLogMessageThreaded(string condition, string stackTrace, LogType type)
         {
-            if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert)
+            if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert && type != LogType.Warning)
                 return;
 
             string firstLine = ExtractFirstLine(condition, 180);
+            if (firstLine.StartsWith("[LocalPilot.Bridge]", StringComparison.Ordinal))
+                return;
+
+            if (type == LogType.Warning)
+            {
+                bool criticalWarning = ContainsOrdinalIgnoreCase(firstLine, "missing glyph")
+                    || ContainsOrdinalIgnoreCase(firstLine, "not found in font")
+                    || ContainsOrdinalIgnoreCase(firstLine, "ConfigHash")
+                    || ContainsOrdinalIgnoreCase(firstLine, "MissingReference")
+                    || ContainsOrdinalIgnoreCase(firstLine, "Fallback")
+                    || ContainsOrdinalIgnoreCase(firstLine, "Shader");
+                if (!criticalWarning)
+                    return;
+
+                string warnSig = "script_warning:" + ComputeFastHash(firstLine);
+                string warnSummary = "[Warning] " + firstLine;
+                if (Volatile.Read(ref _threadedCount) < 256)
+                {
+                    _threadedQueue.Enqueue(new PendingLogFinding("script_error", "warning", warnSig, warnSummary));
+                    Interlocked.Increment(ref _threadedCount);
+                }
+                return;
+            }
+
             string topFrame = ExtractFirstLine(stackTrace, 120);
             string severity = (type == LogType.Exception || type == LogType.Assert) ? "blocker" : "warning";
             if (severity == "warning" &&
-                (firstLine.IndexOf("Exception", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 firstLine.IndexOf("NullReference", StringComparison.OrdinalIgnoreCase) >= 0))
+                (ContainsOrdinalIgnoreCase(firstLine, "Exception")
+                 || ContainsOrdinalIgnoreCase(firstLine, "NullReference")
+                 || ContainsOrdinalIgnoreCase(firstLine, "Shader")
+                 || ContainsOrdinalIgnoreCase(firstLine, "stripped")
+                 || ContainsOrdinalIgnoreCase(firstLine, "Hidden/")
+                 || ContainsOrdinalIgnoreCase(firstLine, "Unable to load")
+                 || ContainsOrdinalIgnoreCase(firstLine, "Corrupt")))
             {
                 severity = "blocker";
             }

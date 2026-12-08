@@ -33,8 +33,10 @@ from .runtime.hygiene import (
     draw_coord_grid,
     run_hygiene_audit,
 )
+from .runtime.lifecycle import DEFAULT_FORBIDDEN_SAVE_TEXTS, run_restart_check
 from .runtime.memory import SashMemory
 from .runtime.profiler_sql import discover_hitch_profile_report
+from .runtime.rules import resolve_rules_for_play
 from .runtime.temporal import capture_action_clip
 
 
@@ -147,6 +149,8 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_click.add_argument("--double", action="store_true")
     p_click.add_argument("--hold", type=float, default=0.06)
     p_click.add_argument("--wait", type=float, default=0.45, help="Seconds to wait before capturing post-click frame")
+    p_click.add_argument("--expect", default="", help="Expected player-visible outcome before acting (logged to SASH)")
+    p_click.add_argument("--watch-feedback", action="store_true", help="Run Before/After Decision 1 feedback gate")
     _add_common(p_click)
 
     p_hover = sub.add_parser("hover", help="Move cursor to (x, y) without clicking")
@@ -163,6 +167,8 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_drag.add_argument("--button", default="left", choices=["left", "right", "middle"])
     p_drag.add_argument("--duration", type=float, default=0.35)
     p_drag.add_argument("--wait", type=float, default=0.35)
+    p_drag.add_argument("--expect", default="", help="Expected player-visible outcome before dragging")
+    p_drag.add_argument("--watch-feedback", action="store_true", help="Run Before/After Decision 1 feedback gate")
     _add_common(p_drag)
 
     p_scroll = sub.add_parser("scroll", help="Scroll wheel at (x, y) by delta")
@@ -176,6 +182,8 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_key.add_argument("keys", nargs="+")
     p_key.add_argument("--hold", type=float, default=0.12)
     p_key.add_argument("--wait", type=float, default=0.35)
+    p_key.add_argument("--expect", default="", help="Expected player-visible outcome before pressing key")
+    p_key.add_argument("--watch-feedback", action="store_true", help="Run Before/After Decision 1 feedback gate")
     _add_common(p_key)
 
     p_type = sub.add_parser("type", help="Type text into focused input")
@@ -185,6 +193,7 @@ def _build_play_parser() -> argparse.ArgumentParser:
 
     p_wait = sub.add_parser("wait", help="Wait N seconds and capture current screen")
     p_wait.add_argument("seconds", type=float)
+    p_wait.add_argument("--expect", default="", help="Expected progress during wait window")
     _add_common(p_wait)
 
     p_sweep = sub.add_parser(
@@ -195,7 +204,40 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_sweep.add_argument("--drag-button", default="right", choices=["right", "middle"])
     p_sweep.add_argument("--step-wait", type=float, default=0.35)
     p_sweep.add_argument("--no-sheet", action="store_true", help="Skip stitched contact sheet generation")
+    p_sweep.add_argument("--strict", action="store_true", help="Exit 1 when camera sweep hits unresponsive steps")
     _add_common(p_sweep)
+
+    p_input_smoke = sub.add_parser(
+        "input-smoke",
+        help="Smoke-test pan keys, rotate keys, pointer drag, and critical hotkeys for responsiveness",
+    )
+    p_input_smoke.add_argument("--pan-keys", default=None, help="Comma-separated pan keys (default w,a,s,d)")
+    p_input_smoke.add_argument("--rotate-keys", default=None, help="Comma-separated rotate keys (default q,e)")
+    p_input_smoke.add_argument("--hotkeys", default=None, help="Comma-separated UI/action hotkeys to test (e.g. b)")
+    p_input_smoke.add_argument("--test-drag", default="right", choices=["left", "right", "none"])
+    p_input_smoke.add_argument("--step-wait", type=float, default=0.25)
+    p_input_smoke.add_argument("--rules", default=None, help="Optional path to .localpilot/rules.json")
+    p_input_smoke.add_argument("--strict", action="store_true", help="Exit 1 if any check is unresponsive")
+    _add_common(p_input_smoke)
+
+    p_restart = sub.add_parser(
+        "restart-check",
+        help="Stop active Unity app, cold-relaunch with the same save root, and verify save discovery & loading",
+    )
+    p_restart.add_argument("--save-dir", required=True, help="Directory holding saved slot JSON files")
+    p_restart.add_argument("--save-glob", default="*.json", help="Glob matching save files (default *.json)")
+    p_restart.add_argument("--app", default=None, help="Path to standalone Yudian.app to relaunch")
+    p_restart.add_argument("--relaunch-cmd", default=None, help="Explicit command string to cold-relaunch Unity")
+    p_restart.add_argument("--data-root", default=None, help="Isolated YUDIAN_PLAYER_DATA_ROOT for relaunch")
+    p_restart.add_argument("--allowed-root", default=None, help="Isolated YUDIAN_PLAYER_ALLOWED_ROOT for relaunch")
+    p_restart.add_argument("--bridge-port", type=int, default=None, help="Optional AI bridge port to isolate & verify")
+    p_restart.add_argument("--pid", type=int, default=None, help="Override running Unity PID to stop")
+    p_restart.add_argument("--continue-text", default=None, help="Substring of title-screen Continue button to verify & click")
+    p_restart.add_argument("--continue-name", default=None, help="Object name of title-screen Continue button")
+    p_restart.add_argument("--forbidden-text", action="append", default=[], help="Extra forbidden load-error substrings")
+    p_restart.add_argument("--wait-ready", type=float, default=20.0)
+    p_restart.add_argument("--rules", default=None, help="Optional path to .localpilot/rules.json")
+    _add_common(p_restart)
 
     p_clip = sub.add_parser(
         "clip",
@@ -222,6 +264,8 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--frames-csv", default=None, help="Optional frames.csv path for hitch auto-attribution")
     p_audit.add_argument("--perf-dir", default=None, help="Optional performance root directory containing */frames.csv")
     p_audit.add_argument("--hitch-report", default=None, help="Optional hitch-profile-report.json for all-thread attribution")
+    p_audit.add_argument("--rules", default=None, help="Optional path to .localpilot/rules.json")
+    p_audit.add_argument("--stall-threshold-sec", type=float, default=30.0)
     _add_common(p_audit)
 
     p_aesthetic = sub.add_parser("aesthetic-pack", help="Bundle 3-layer clean screenshot pack + manifest + rubric (offline)")
@@ -236,6 +280,8 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_aesthetic.add_argument("--quality", type=int, default=88)
     p_aesthetic.add_argument("--classifier", default="auto", choices=["auto", "decision1", "heuristic"])
     p_aesthetic.add_argument("--classifier-resolution", default="low", choices=["low", "medium", "high"])
+    p_aesthetic.add_argument("--triage", default="auto", choices=["auto", "off"], help="Include suspicion/low-conf frames in Layer T")
+    p_aesthetic.add_argument("--gate-report", default=None, help="Optional decision_gate_report.json for Layer T triage")
     p_aesthetic.add_argument("--json", action="store_true")
 
     p_reflect = sub.add_parser("reflect", help="Fold recent SASH sliding window into an episodic memory entry (offline)")
@@ -247,6 +293,9 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_reflect.add_argument("--clear-blocker", action="store_true")
     p_reflect.add_argument("--dead-end", action="append", default=[])
     p_reflect.add_argument("--bug", action="append", default=[])
+    p_reflect.add_argument("--contradiction", action="append", default=[], help="Observed expectation-vs-outcome contradiction")
+    p_reflect.add_argument("--idle-wait-sec", type=float, default=0.0, help="Passive dead wait duration in this window")
+    p_reflect.add_argument("--boredom-note", default="", help="Core-driver / flow drop observation")
     p_reflect.add_argument("--keep-recent", type=int, default=1)
     p_reflect.add_argument("--json", action="store_true")
 
@@ -292,9 +341,16 @@ def _build_play_parser() -> argparse.ArgumentParser:
     p_flip.add_argument("--json", action="store_true")
 
     p_gate = sub.add_parser("gate", help="Run fast Tier-0.5 Gemini Decision 1 video/visual pre-gate (offline)")
-    p_gate.add_argument("targets", nargs="+", help="MP4 video, clip_*_meta.json, screenshot(s), or aesthetic_pack dir")
-    p_gate.add_argument("--preset", default="auto", choices=["auto", "clip-plausibility", "visual-redlines"])
+    p_gate.add_argument("targets", nargs="+", help="MP4 video, clip_*_meta.json, BEFORE+AFTER images, screenshot(s), or aesthetic_pack dir")
+    p_gate.add_argument(
+        "--preset",
+        default="auto",
+        choices=["auto", "clip-plausibility", "visual-redlines", "action-feedback", "pacing-flow"],
+    )
     p_gate.add_argument("--resolution", default=None, choices=["low", "medium", "high", "ultra_high"])
+    p_gate.add_argument("--reference", action="append", default=None, help="Optional golden/design reference image(s) for visual-redlines")
+    p_gate.add_argument("--action-desc", default="", help="Short player action label for action-feedback preset")
+    p_gate.add_argument("--timeline", default=None, help="Optional timeline/journal file for pacing-flow preset")
     p_gate.add_argument("--defect-threshold", type=float, default=0.65)
     p_gate.add_argument("--min-confidence", type=float, default=0.70)
     p_gate.add_argument("--max-workers", type=int, default=4)
@@ -336,6 +392,12 @@ def _handle_audit(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
     )
 
     mem_path, journal_path = _memory_paths(out_dir)
+    rules = resolve_rules_for_play(
+        rules_path=getattr(args, "rules", None),
+        project_path=getattr(args, "project", None),
+        bridge_json_path=bj_path_raw,
+        out_dir=out_dir,
+    )
     res = run_hygiene_audit(
         bridge,
         phase=args.phase,
@@ -350,6 +412,8 @@ def _handle_audit(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
         journal_path=journal_path if journal_path.is_file() else None,
         bridge_started_at=bridge_started_at,
         hitch_profile_report_path=hitch_report_path,
+        rules=rules if rules.get("rulesPath") else None,
+        stall_threshold_sec=float(getattr(args, "stall_threshold_sec", 30.0) or 30.0),
     )
     payload = {"ok": res["passed"], "action": "audit", **res}
     if mem_path.exists():
@@ -360,6 +424,8 @@ def _handle_audit(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
             "openBlocker": mem.open_blocker,
             "deadEnds": list(mem.dead_ends),
             "reportedBugs": list(mem.bugs),
+            "contradictions": list(mem.contradictions),
+            "totalIdleWaitSec": round(mem.total_idle_wait_sec, 1),
         }
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -435,7 +501,19 @@ def _handle_sweep(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
             sheet_path_str = str(sheet_dest)
 
     warnings: list[dict[str, Any]] = []
-    if len(zero_change_steps) >= 2:
+    blockers: list[dict[str, Any]] = []
+    pan_steps = {"1_pan_w", "2_pan_d", "3_pan_s", "4_pan_a"}
+    pan_dead = args.pattern in ("pan", "full") and pan_steps.issubset(set(zero_change_steps))
+    if pan_dead or len(zero_change_steps) >= 3:
+        blockers.append(
+            {
+                "category": "visual_ui",
+                "severity": "blocker",
+                "signature": "sweep:camera_unresponsive",
+                "summary": f"Camera sweep unresponsive ({len(zero_change_steps)} zero-change steps: {', '.join(zero_change_steps)})",
+            }
+        )
+    elif len(zero_change_steps) >= 2:
         warnings.append(
             {
                 "category": "visual_ui",
@@ -444,6 +522,18 @@ def _handle_sweep(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
                 "summary": f"Camera sweep had {len(zero_change_steps)} near-zero change steps: {', '.join(zero_change_steps)}",
             }
         )
+    _, journal_path = _memory_paths(out_dir)
+    SashMemory.append_journal(
+        journal_path,
+        {
+            "kind": "sweep",
+            "ts": round(time.time(), 3),
+            "pattern": args.pattern,
+            "zeroChangeSteps": zero_change_steps,
+            "blockers": blockers,
+            "warnings": warnings,
+        },
+    )
     mem_fields = _record_play_memory(
         out_dir,
         action="sweep",
@@ -452,13 +542,15 @@ def _handle_sweep(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
         progressed=len(zero_change_steps) < max(1, len(frame_records) - 1),
         frame_path=sheet_path_str,
     )
+    strict_fail = bool(getattr(args, "strict", False)) and bool(blockers)
     payload = {
-        "ok": True,
+        "ok": not strict_fail,
         "action": "sweep",
         "pattern": args.pattern,
         "frames": frame_records,
         "contactSheet": sheet_path_str,
         "zeroChangeSteps": zero_change_steps,
+        "blockers": blockers,
         "warnings": warnings,
         **mem_fields,
     }
@@ -466,10 +558,218 @@ def _handle_sweep(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path)
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(
-            f"[play:sweep] ok=True pattern={args.pattern} frames={len(frame_records)} "
-            f"zeroChange={len(zero_change_steps)} sheet={sheet_path_str}"
+            f"[play:sweep] ok={payload['ok']} pattern={args.pattern} frames={len(frame_records)} "
+            f"zeroChange={len(zero_change_steps)} blockers={len(blockers)} sheet={sheet_path_str}"
         )
+    return 1 if strict_fail else 0
+
+
+def _split_csv_arg(raw: str | None, fallback: Sequence[str]) -> list[str]:
+    if raw is None:
+        return [str(x).strip() for x in fallback if str(x).strip()]
+    return [part.strip() for part in str(raw).split(",") if part.strip()]
+
+
+def _handle_input_smoke(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path) -> int:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bj_raw = getattr(args, "bridge_json", None) or os.environ.get("LOCALPILOT_DISCOVERY_PATH")
+    rules = resolve_rules_for_play(
+        rules_path=getattr(args, "rules", None),
+        project_path=getattr(args, "project", None),
+        bridge_json_path=bj_raw,
+        out_dir=out_dir,
+    )
+    in_cfg = rules.get("inputSmoke") if isinstance(rules.get("inputSmoke"), dict) else {}
+    pan_keys = _split_csv_arg(args.pan_keys, in_cfg.get("panKeys") or ("w", "a", "s", "d"))
+    rotate_keys = _split_csv_arg(args.rotate_keys, in_cfg.get("rotateKeys") or ("q", "e"))
+    hotkeys = _split_csv_arg(args.hotkeys, in_cfg.get("hotkeys") or ())
+    wait_s = max(0.05, float(args.step_wait))
+
+    def _snapshot_sig() -> tuple[bytes, int, list[str]]:
+        jpg = b""
+        try:
+            jpg = bridge.capture(fresh=True, quality=65, max_width=960, max_height=540).jpeg
+        except BridgeError:
+            jpg = b""
+        ui_texts: list[str] = []
+        el_cnt = 0
+        try:
+            snap = bridge.ui_snapshot()
+            els = snap.get("elements") if isinstance(snap, dict) else []
+            if isinstance(els, list):
+                el_cnt = len(els)
+                ui_texts = sorted(
+                    f"{el.get('name', '')}:{el.get('text', '')}"
+                    for el in els
+                    if isinstance(el, dict) and el.get("visible", True) and el.get("active", True)
+                )[:64]
+        except BridgeError:
+            pass
+        return jpg, el_cnt, ui_texts
+
+    checks: list[dict[str, Any]] = []
+    blockers: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+
+    def _probe_action(name: str, category: str, fn: Any) -> dict[str, Any]:
+        b_jpg, b_cnt, b_txt = _snapshot_sig()
+        fn()
+        time.sleep(wait_s)
+        a_jpg, a_cnt, a_txt = _snapshot_sig()
+        diff = compute_frame_diff_pct(b_jpg, a_jpg) if (b_jpg and a_jpg) else None
+        ui_changed = (a_cnt != b_cnt) or (a_txt != b_txt)
+        pixel_changed = (diff is not None and diff >= 0.4)
+        responsive = bool(ui_changed or pixel_changed)
+        rec = {
+            "name": name,
+            "category": category,
+            "responsive": responsive,
+            "changedPct": diff,
+            "uiChanged": ui_changed,
+        }
+        checks.append(rec)
+        return rec
+
+    pan_results = [_probe_action(f"key:{k}", "pan", lambda k=k: bridge.input(action="tap", keys=[k], duration=0.25)) for k in pan_keys]
+    if pan_results and not any(r["responsive"] for r in pan_results):
+        blockers.append(
+            {
+                "category": "visual_ui",
+                "severity": "blocker",
+                "signature": "input_smoke:camera_pan_dead",
+                "summary": f"All pan keys ({','.join(pan_keys)}) produced zero screen/UI response",
+            }
+        )
+
+    rot_results = [_probe_action(f"key:{k}", "rotate", lambda k=k: bridge.input(action="tap", keys=[k], duration=0.25)) for k in rotate_keys]
+    if rot_results and not any(r["responsive"] for r in rot_results):
+        warnings.append(
+            {
+                "category": "visual_ui",
+                "severity": "warning",
+                "signature": "input_smoke:camera_rotate_dead",
+                "summary": f"Rotate keys ({','.join(rotate_keys)}) produced zero screen/UI response",
+            }
+        )
+
+    if args.test_drag != "none":
+        drag_res = _probe_action(
+            f"drag:{args.test_drag}",
+            "drag",
+            lambda: bridge.pointer(
+                action="drag", fromNx=0.50, fromNy=0.50, toNx=0.35, toNy=0.45, button=args.test_drag, duration=0.25
+            ),
+        )
+        if not drag_res["responsive"]:
+            warnings.append(
+                {
+                    "category": "visual_ui",
+                    "severity": "warning",
+                    "signature": f"input_smoke:drag_dead:{args.test_drag}",
+                    "summary": f"{args.test_drag} pointer drag produced zero screen/UI response",
+                }
+            )
+
+    for hk in hotkeys:
+        hk_res = _probe_action(f"hotkey:{hk}", "hotkey", lambda hk=hk: bridge.input(action="tap", keys=[hk], duration=0.10))
+        if not hk_res["responsive"]:
+            blockers.append(
+                {
+                    "category": "visual_ui",
+                    "severity": "blocker",
+                    "signature": f"input_smoke:hotkey_unresponsive:{hk}",
+                    "summary": f"Configured hotkey '{hk}' produced zero visual/UI change",
+                }
+            )
+
+    _, journal_path = _memory_paths(out_dir)
+    SashMemory.append_journal(
+        journal_path,
+        {
+            "kind": "input_smoke",
+            "ts": round(time.time(), 3),
+            "checks": checks,
+            "blockers": blockers,
+            "warnings": warnings,
+        },
+    )
+    passed = len(blockers) == 0
+    payload = {
+        "ok": passed,
+        "passed": passed,
+        "action": "input-smoke",
+        "checks": checks,
+        "blockerCount": len(blockers),
+        "warningCount": len(warnings),
+        "blockers": blockers,
+        "warnings": warnings,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"[play:input-smoke] passed={passed} checks={len(checks)} blockers={len(blockers)} warnings={len(warnings)}")
+    if (not passed) or (getattr(args, "strict", False) and warnings):
+        return 1
     return 0
+
+
+def _handle_restart_check(args: argparse.Namespace, out_dir: Path) -> int:
+    bj_raw = getattr(args, "bridge_json", None) or os.environ.get("LOCALPILOT_DISCOVERY_PATH")
+    if not bj_raw and getattr(args, "project", None):
+        bj_raw = str(Path(args.project).expanduser().resolve() / "Library" / "LocalPilot" / "bridge.json")
+    if not bj_raw:
+        _emit({"ok": False, "action": "restart-check", "error": "Specify --bridge-json or --project"}, args.json)
+        return 2
+
+    rules = resolve_rules_for_play(
+        rules_path=getattr(args, "rules", None),
+        project_path=getattr(args, "project", None),
+        bridge_json_path=bj_raw,
+        out_dir=out_dir,
+    )
+    r_cfg = rules.get("restartCheck") if isinstance(rules.get("restartCheck"), dict) else {}
+    forbidden = list(DEFAULT_FORBIDDEN_SAVE_TEXTS)
+    for tok in [*(r_cfg.get("forbiddenTexts") or ()), *(args.forbidden_text or ())]:
+        s = str(tok or "").strip()
+        if s and s not in forbidden:
+            forbidden.append(s)
+
+    res = run_restart_check(
+        bridge_json_path=bj_raw,
+        save_dir=args.save_dir,
+        save_glob=args.save_glob,
+        relaunch_cmd=args.relaunch_cmd,
+        app_path=args.app,
+        data_root=args.data_root,
+        allowed_root=args.allowed_root,
+        bridge_port=args.bridge_port,
+        pid=args.pid,
+        forbidden_texts=forbidden,
+        continue_text=args.continue_text or r_cfg.get("continueText"),
+        continue_name=args.continue_name or r_cfg.get("continueName"),
+        wait_ready_sec=float(args.wait_ready),
+    )
+    _, journal_path = _memory_paths(out_dir)
+    SashMemory.append_journal(
+        journal_path,
+        {
+            "kind": "restart_check",
+            "ts": round(time.time(), 3),
+            "passed": res["passed"],
+            "oldPid": res.get("oldPid"),
+            "newPid": res.get("newPid"),
+            "blockers": res.get("blockers") or [],
+            "warnings": res.get("warnings") or [],
+        },
+    )
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"[play:restart-check] passed={res['passed']} oldPid={res['oldPid']} newPid={res['newPid']} "
+            f"saves={len(res['saveFiles'])} blockers={res['blockerCount']}"
+        )
+    return 0 if res["passed"] else 1
 
 
 def _handle_clip(bridge: BridgeClient, args: argparse.Namespace, out_dir: Path) -> int:
@@ -547,6 +847,9 @@ def run_play_command(argv: Sequence[str]) -> int:
 
     out_dir = Path(args.out).expanduser()
 
+    if args.play_cmd == "restart-check":
+        return _handle_restart_check(args, out_dir)
+
     try:
         bridge = _connect_bridge(args)
         with bridge:
@@ -554,6 +857,8 @@ def run_play_command(argv: Sequence[str]) -> int:
                 return _handle_audit(bridge, args, out_dir)
             if args.play_cmd == "sweep":
                 return _handle_sweep(bridge, args, out_dir)
+            if args.play_cmd == "input-smoke":
+                return _handle_input_smoke(bridge, args, out_dir)
             if args.play_cmd == "clip":
                 return _handle_clip(bridge, args, out_dir)
 
@@ -636,11 +941,72 @@ def run_play_command(argv: Sequence[str]) -> int:
             )
             after_bytes = cap.pop("bytes", b"")
             changed_pct = compute_frame_diff_pct(before_bytes, after_bytes)
+
+            expectation_txt = str(getattr(args, "expect", "") or "").strip()
+            watch_fb = bool(getattr(args, "watch_feedback", False)) and args.play_cmd in ("click", "key", "drag")
+            fb_payload: dict[str, Any] | None = None
+            contradiction_txt = ""
+            if watch_fb and before_bytes and cap.get("cleanFrame"):
+                before_p = out_dir / f"{prefix}_before.jpg"
+                before_p.write_bytes(before_bytes)
+                act_desc = expectation_txt or f"Player ran {args.play_cmd} {detail_str}".strip()
+                try:
+                    from .runtime.decision_gate import run_action_feedback_gate
+
+                    fb_payload = run_action_feedback_gate(
+                        before_p,
+                        cap["cleanFrame"],
+                        action_desc=act_desc,
+                        resolution="high",
+                    )
+                    if fb_payload.get("contradictionSummary"):
+                        contradiction_txt = str(fb_payload["contradictionSummary"])
+                    fb_blockers = []
+                    fb_warnings = []
+                    if fb_payload.get("decision") == "escalate_defect_detected":
+                        for d in fb_payload.get("flaggedDefects") or ():
+                            fb_blockers.append(
+                                {
+                                    "category": "visual_ui",
+                                    "severity": "blocker",
+                                    "signature": f"action_feedback:{d.get('check')}",
+                                    "summary": f"{act_desc} -> {d.get('check')} (p={d.get('probability')})",
+                                }
+                            )
+                    elif fb_payload.get("decision") == "escalate_low_confidence":
+                        fb_warnings.append(
+                            {
+                                "category": "visual_ui",
+                                "severity": "warning",
+                                "signature": f"action_feedback:low_confidence:{prefix}",
+                                "summary": str(fb_payload.get("reason") or "Low confidence action feedback"),
+                            }
+                        )
+                    if fb_blockers or fb_warnings:
+                        _, jp = _memory_paths(out_dir)
+                        SashMemory.append_journal(
+                            jp,
+                            {
+                                "kind": "action_feedback",
+                                "ts": round(time.time(), 3),
+                                "stepPrefix": prefix,
+                                "blockers": fb_blockers,
+                                "warnings": fb_warnings,
+                            },
+                        )
+                except Exception as exc:
+                    fb_payload = {"ok": False, "skippedReason": str(exc)}
+
+            idle_wait_s = float(args.seconds) if args.play_cmd == "wait" and float(args.seconds) >= 10.0 else 0.0
             mem_fields = _record_play_memory(
                 out_dir, action=args.play_cmd, detail=detail_str, t=float(cap.get("t", 0.0)),
                 changed_pct=changed_pct, grid_xy=grid_xy, frame_path=str(cap.get("cleanFrame", "")),
+                expectation=expectation_txt, contradiction=contradiction_txt, idle_wait_sec=idle_wait_s,
             )
-            _emit({"ok": True, "action": args.play_cmd, **meta, "changedPct": changed_pct, **cap, **mem_fields}, args.json)
+            out_payload = {"ok": True, "action": args.play_cmd, **meta, "changedPct": changed_pct, **cap, **mem_fields}
+            if fb_payload is not None:
+                out_payload["actionFeedback"] = fb_payload
+            _emit(out_payload, args.json)
             return 0
     except BridgeError as exc:
         _emit({"ok": False, "action": args.play_cmd, "error": str(exc)}, args.json)

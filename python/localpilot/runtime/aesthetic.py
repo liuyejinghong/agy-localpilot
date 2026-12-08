@@ -200,6 +200,7 @@ def _render_rubric_prompt(
         ("ui_ux", "Layer C — 主界面 HUD 与交互态（信息层级 / 留白对齐 / 航天工业质感 / 模糊后层级可读性）"),
         ("action_clips", "Layer D — 动态物理因果与过程连贯性（Action-Clip 全景时序分镜 + 近景 ROI 特写）"),
         ("secondary_menus", "Layer E — 次级菜单与实体检视卡（底栏 / 物资 / 工程与车队 / 研究 / 矿点与工厂检视）"),
+        ("triage_suspects", "Layer T — Decision 1 高嫌疑 / 低置信度优先争议帧（定向复核）"),
         ("explicit", "附加指定截图"),
     ]
     for layer_key, title in layer_titles:
@@ -280,6 +281,8 @@ def build_aesthetic_pack(
     classifier: str = "auto",
     classifier_resolution: str = "low",
     decision_engine: Any | None = None,
+    triage: str = "auto",
+    gate_report_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Bundle a 3-layer clean screenshot pack + manifest.json + rubric_prompt.md offline."""
     src_dir = Path(play_dir).expanduser().resolve()
@@ -776,6 +779,78 @@ def build_aesthetic_pack(
                 visual=match.get("visual"),
             )
 
+    # 5b. Layer T: Suspicion & low-confidence priority triage frames (from gate report / classifier)
+    triage_mode = (triage or "auto").strip().lower()
+    triage_picked = 0
+    if triage_mode != "off" and step_records and len(selected) < max_n:
+        gate_candidates = [
+            Path(gate_report_path).expanduser().resolve() if gate_report_path else None,
+            src_dir / "gate_visual" / "decision_gate_report.json",
+            src_dir / "decision_gate_report.json",
+        ]
+        gate_by_path: dict[str, dict[str, Any]] = {}
+        for gp in gate_candidates:
+            if gp is not None and gp.is_file():
+                gdata = _load_json_safe(gp)
+                for gf in gdata.get("frames") or ():
+                    if isinstance(gf, dict) and gf.get("framePath"):
+                        gate_by_path[str(Path(str(gf["framePath"])).expanduser().resolve())] = gf
+                if gate_by_path:
+                    break
+
+        suspect_pool: list[tuple[float, dict[str, Any], str]] = []
+        for rec in step_records:
+            rp = rec["path"]
+            if rp in seen_paths:
+                continue
+            vis = rec.get("visual") if isinstance(rec.get("visual"), dict) else {}
+            if vis.get("sceneRole") == "pause_or_system_modal":
+                continue
+
+            score = 0.0
+            reasons: list[str] = []
+            gf = gate_by_path.get(str(rp.resolve()))
+            if gf:
+                flagged = gf.get("flaggedDefects") or []
+                uncertain = gf.get("uncertainChecks") or []
+                qual = float(gf.get("uiVisualQualityScore", 3.0) or 3.0)
+                if flagged:
+                    max_p = max(float(d.get("probability", 0.0) or 0.0) for d in flagged)
+                    score += max_p + max(0.0, 2.5 - qual) * 0.2
+                    reasons.append("gate:" + ",".join(str(d.get("check", "")) for d in flagged[:2]))
+                elif uncertain or gf.get("decision") == "escalate_low_confidence":
+                    score += 0.35 + max(0.0, 2.2 - qual) * 0.15
+                    reasons.append("gate:low_conf")
+
+            if vis:
+                min_c = min(
+                    float(vis.get("sceneRoleConfidence", 1.0) or 1.0),
+                    float(vis.get("lightingConfidence", 1.0) or 1.0),
+                    float(vis.get("settledConfidence", 1.0) or 1.0),
+                )
+                settled_p = float(vis.get("settledProb", 1.0) or 1.0)
+                if min_c < 0.75:
+                    score += (0.75 - min_c) + (1.0 - settled_p) * 0.3
+                    reasons.append(f"cls_low_conf={min_c:.2f}")
+
+            if score >= 0.15:
+                suspect_pool.append((score, rec, "; ".join(reasons)))
+
+        suspect_pool.sort(key=lambda item: (-item[0], item[1]["step"]))
+        for score, rec, reason_txt in suspect_pool:
+            if triage_picked >= 3 or len(selected) >= max_n:
+                break
+            if _add(
+                rec["path"],
+                layer="triage_suspects",
+                slot=f"suspect_step_{rec['step']}",
+                step=rec["step"],
+                phase=rec["phase"],
+                caption=f"step {rec['step']} [suspicion={score:.2f}; {reason_txt}]",
+                visual=rec.get("visual"),
+            ):
+                triage_picked += 1
+
     # Include latest audit frame if distinct
     audit_frame_raw = audit_data.get("framePath")
     if audit_frame_raw and len(selected) < max_n:
@@ -818,6 +893,7 @@ def build_aesthetic_pack(
         "ui_ux": [],
         "action_clips": [],
         "secondary_menus": [],
+        "triage_suspects": [],
         "explicit": [],
     }
 
@@ -869,6 +945,7 @@ def build_aesthetic_pack(
         "layers": layers_index,
         "missingRequiredSlots": missing_required_slots,
         "classifier": classifier_meta,
+        "triage": {"mode": triage_mode, "selectedCount": triage_picked},
         "frames": packed_frames,
         "auditSummary": audit_summary,
         "rubricPromptPath": str(rubric_path),

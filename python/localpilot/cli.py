@@ -14,6 +14,8 @@ from .play_cli import run_play_command
 from .runtime.bridge_client import BridgeClient, BridgeError
 from .runtime.decision_client import DecisionClient
 from .runtime.harness import Harness, RegressSuite
+from .runtime.release_smoke import run_release_smoke
+from .runtime.rules import resolve_rules_for_play
 from .runtime.runner import Runner, run_probe, run_regress
 from .runtime.state_store import StateStore, default_cache_dir, validate_run_id
 
@@ -237,6 +239,36 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_release_smoke(args: argparse.Namespace) -> int:
+    rules = resolve_rules_for_play(
+        rules_path=getattr(args, "rules", None),
+        project_path=getattr(args, "project", None),
+    )
+    rel_cfg = rules.get("releaseSmoke") if isinstance(rules.get("releaseSmoke"), dict) else {}
+    guard_paths = list(args.guard_path or ()) or list(rel_cfg.get("guardPaths") or ())
+    sidecar_port = args.sidecar_port if args.sidecar_port is not None else rel_cfg.get("sidecarPort")
+    res = run_release_smoke(
+        app_path=args.app,
+        data_root=args.data_root,
+        allowed_root=args.allowed_root,
+        log_path=args.log_path,
+        inspect_log_only=args.inspect_log_only,
+        sidecar_port=sidecar_port,
+        guard_paths=guard_paths,
+        wait_sec=float(args.wait),
+        rules=rules if rules.get("rulesPath") else None,
+    )
+    _emit_output(
+        res,
+        args.json,
+        (
+            f"[release-smoke] passed={res['passed']} mode={res['mode']} "
+            f"blockers={res['blockerCount']} warnings={res['warningCount']}"
+        ),
+    )
+    return 0 if res["passed"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="localpilot",
@@ -285,6 +317,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.add_argument("--cache-dir", default=None, help="Override ~/.cache/agy-localpilot directory")
     p_status.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     p_status.set_defaults(func=_cmd_status)
+
+    p_release = sub.add_parser(
+        "release-smoke",
+        help="Verify pure Release .app bundle, zero-focus launch, bundled sidecar, and Player.log hygiene",
+    )
+    p_release.add_argument("--app", default=None, help="Path to standalone Release Yudian.app")
+    p_release.add_argument("--project", default="", help="Optional Unity/repo dir to auto-locate .localpilot/rules.json")
+    p_release.add_argument("--data-root", default=None, help="Isolated YUDIAN_PLAYER_DATA_ROOT")
+    p_release.add_argument("--allowed-root", default=None, help="Isolated YUDIAN_PLAYER_ALLOWED_ROOT")
+    p_release.add_argument("--log-path", default=None, help="Override Player.log path")
+    p_release.add_argument("--inspect-log-only", default=None, help="Offline audit existing Player.log without launching app")
+    p_release.add_argument("--sidecar-port", type=int, default=None, help="Bundled sidecar port (e.g. 8765)")
+    p_release.add_argument("--guard-path", action="append", default=[], help="Formal save path(s) whose mtime must stay unchanged")
+    p_release.add_argument("--wait", type=float, default=8.0, help="Seconds to let live Release app boot and settle")
+    p_release.add_argument("--rules", default=None, help="Optional path to .localpilot/rules.json")
+    p_release.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    p_release.set_defaults(func=_cmd_release_smoke)
 
     return parser
 

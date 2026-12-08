@@ -65,14 +65,16 @@ node "$AGY_LP" stop --colab [--json]
 
 Never self-grade game screenshots in your main context where your own expectations cause confirmation bias. Execute verification in funnel order so cheap deterministic & Decision 1 checks filter routine iterations before escalating to scarce Opus / external critics:
 
-### Tier 0 — Deterministic Hygiene & Pixel Gate (Zero Token)
-- Run `play audit` (UI bounds, TMP overflow/overlap/masked-clip, copy/IA hygiene, pixel luminance, 3D clearance, hitch attribution) and `play flip-gate` (NVlabs FLIP pixel-diff short-circuit against golden frames).
+### Tier 0 — Deterministic Hygiene & Lifecycle Gates (Zero Token)
+- Run `play audit` (routes `blocker`-severity copy/IA defects cleanly into `blockers[]`, loads `.localpilot/rules.json`, flags unregistered `DontSave` procedural meshes via `proceduralDontSaveMeshCount`, consumes `sweep` / `input-smoke` / `action-feedback` / `restart-check` / `detect_progress_stall` signals, and performs pixel + 3D + hitch attribution), `play sweep --strict`, `play input-smoke --strict`, `play restart-check` (cross-process kill + cold relaunch + save load audit), `release-smoke` (pure Release bundle & `Player.log` hygiene without Bridge DLL), and `play flip-gate`.
 
-### Tier 0.5 — Default `gemini-decision-1` Multimodal Pre-Gate (`play aesthetic-pack` + `play gate`)
-- `play aesthetic-pack` defaults to `--classifier auto`, automatically using `gemini-decision-1` (`resolution="low"`) to classify day/storm/dusk/night lighting, title/HUD/secondary menus, and skip pause modals directly from pixels (seamless fallback to heuristics if no API key).
-- Run `play gate` on native `clip_*.mp4` / `clip_*_meta.json` (`--preset clip-plausibility`, 10 parallel zero-spoiler checks) and on `aesthetic_pack` (`--preset visual-redlines`, 9 parallel UI/render checks).
-  - When `play gate` returns `decision: "pass_skip_deep_critique"` (`skipDeepCritique: true`), routine iterations can skip expensive Opus / `agy-pi` deep critique.
-  - When `play gate` returns `escalate_defect_detected`, `escalate_low_confidence`, or `escalate_safety_blocked` — or for any **release / human-handoff sign-off** — escalate to Tier 1 / Tier 2.
+### Tier 0.5 — `gemini-decision-1` Multimodal Gates (`play aesthetic-pack` + `play gate`)
+- `play aesthetic-pack` defaults to `--classifier auto` and `--triage auto`, packing high-suspicion / low-confidence frames into Layer T (`triage_suspects`) when `gate_visual/decision_gate_report.json` or classifier uncertainty flags issues.
+- Run `play gate` across 4 presets (`decision_usage.jsonl` logs cumulative input tokens & USD cost surfaced in `agy-localpilot status`):
+  - `--preset clip-plausibility`: native `clip_*.mp4` / `clip_*_meta.json` Layer D physical causality;
+  - `--preset visual-redlines [--reference <golden.png>]`: atomic UI/craft redlines + optional reference style/layout anchoring;
+  - `--preset action-feedback <before.jpg> <after.jpg> --action-desc "..."` (or `--watch-feedback` on `click`/`key`/`drag`): catches silent no-response, unexpected panel vanish, and preview-vs-outcome contradictions;
+  - `--preset pacing-flow <clip.mp4> [--timeline journal.jsonl]`: checks sped-up gameplay video for dead waits, `100%` stuck indicators, and tension drops.
 
 ### Tier 1 — Fast Defect Check (`frame-describer` Subagent)
 1. Collect the captured keyframe paths from `~/.cache/agy-localpilot/runs/<runId>/` (or `active_run.json`'s `latestFramePath` and issue `framePath` entries).
@@ -114,15 +116,18 @@ Use `agy-localpilot play` to let a multimodal LLM play a background standalone D
 node "$AGY_LP" play look --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
 
 # 2. Player actions (coordinates accept 0..1000 grid integers or 0..1 normalized floats)
-node "$AGY_LP" play click 114 466 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
+node "$AGY_LP" play click 114 466 --expect "Opens build menu" --watch-feedback --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
 node "$AGY_LP" play hover 500 500 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
 node "$AGY_LP" play drag 500 500 350 450 --button right --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
 node "$AGY_LP" play scroll 500 500 -2.0 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
 node "$AGY_LP" play key space --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
-node "$AGY_LP" play wait 3.0 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
+node "$AGY_LP" play wait 15.0 --expect "Mining finishes and unloads" --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --grid --json
+node "$AGY_LP" play input-smoke --hotkeys b --strict --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
+node "$AGY_LP" play restart-check --save-dir "$RUN_DIR/allowed/run-data/saves" --app "$DEV_APP" --data-root "$RUN_DIR/allowed/run-data" --allowed-root "$RUN_DIR/allowed" --continue-text "继续任务" --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
+node "$AGY_LP" release-smoke --app "<Release.app>" --inspect-log-only "<Player.log>" --json
 
 # 3. Multi-angle camera sweep + comparison contact sheet (exposes terrain seams & Z-fighting)
-node "$AGY_LP" play sweep --pattern full --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
+node "$AGY_LP" play sweep --pattern full --strict --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json
 
 # 3b. Continuous temporal action clip (full-frame filmstrip + zoomed native-res ROI close-up + optional MP4)
 node "$AGY_LP" play clip --label build_site --source hd --fps 1.5 --duration 35 --tiles 12 --click 520 480 --bridge-json "$BRIDGE_JSON" --out "$PLAY_DIR" --json

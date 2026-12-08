@@ -10,10 +10,12 @@ import {
   existsSync,
   mkdirSync,
   openSync,
+  readFileSync,
   readSync,
   statSync,
   watch,
 } from 'node:fs';
+import { join } from 'node:path';
 import {
   getActiveRunPath,
   getCacheDir,
@@ -374,4 +376,51 @@ export function createRunStore({ cacheDir = getCacheDir() } = {}) {
     on: (ev, cb) => emitter.on(ev, cb),
     off: (ev, cb) => emitter.off(ev, cb),
   };
+}
+
+export function readDecisionUsageSummary(cacheDir = getCacheDir()) {
+  const ledgerPath = join(cacheDir, 'decision_usage.jsonl');
+  const summary = {
+    ledgerPath,
+    calls: 0,
+    totalInputTokens: 0,
+    totalEstimatedCostUsd: 0,
+    byModel: {},
+    lastCallAt: null,
+  };
+  if (!existsSync(ledgerPath)) return summary;
+  try {
+    const raw = readFileSync(ledgerPath, 'utf-8');
+    for (const line of raw.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let rec;
+      try {
+        rec = JSON.parse(trimmed);
+      } catch {
+        continue;
+      }
+      if (!rec || typeof rec !== 'object') continue;
+      const model = String(rec.model || 'gemini-decision-1');
+      const tok = Number.isFinite(Number(rec.inputTokens)) ? Math.max(0, Number(rec.inputTokens)) : 0;
+      const cost = Number.isFinite(Number(rec.estimatedCostUsd)) ? Math.max(0, Number(rec.estimatedCostUsd)) : 0;
+      summary.calls += 1;
+      summary.totalInputTokens += tok;
+      summary.totalEstimatedCostUsd += cost;
+      if (rec.ts) summary.lastCallAt = String(rec.ts);
+      if (!summary.byModel[model]) {
+        summary.byModel[model] = { calls: 0, inputTokens: 0, estimatedCostUsd: 0 };
+      }
+      summary.byModel[model].calls += 1;
+      summary.byModel[model].inputTokens += tok;
+      summary.byModel[model].estimatedCostUsd += cost;
+    }
+    summary.totalEstimatedCostUsd = Number(summary.totalEstimatedCostUsd.toFixed(8));
+    for (const m of Object.keys(summary.byModel)) {
+      summary.byModel[m].estimatedCostUsd = Number(summary.byModel[m].estimatedCostUsd.toFixed(8));
+    }
+  } catch {
+    return summary;
+  }
+  return summary;
 }

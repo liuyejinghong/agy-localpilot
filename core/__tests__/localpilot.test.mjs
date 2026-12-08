@@ -470,4 +470,37 @@ test('CLI play --help delegates cleanly to Python play_cli', () => {
   assert.match(out, /agy-localpilot play/);
   assert.match(out, /look/);
   assert.match(out, /audit/);
+  assert.match(out, /input-smoke/);
+  assert.match(out, /restart-check/);
+});
+
+test('CLI status summarizes decision_usage.jsonl and release-smoke --help delegates cleanly', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lp-usage-'));
+  const cliPath = join(PLUGIN_ROOT, 'bin', 'agy-localpilot.mjs');
+  try {
+    writeFileSync(
+      join(dir, 'decision_usage.jsonl'),
+      JSON.stringify({ model: 'gemini-decision-1', inputTokens: 1500, estimatedCostUsd: 0.00015, ts: '2026-12-08T00:00:00Z' }) +
+        '\n' +
+        JSON.stringify({ model: 'gemini-decision-1', inputTokens: 2500, estimatedCostUsd: 0.00025, ts: '2026-12-08T00:01:00Z' }) +
+        '\n'
+    );
+    const statusJson = JSON.parse(
+      execFileSync(process.execPath, [cliPath, 'status', '--json'], {
+        env: { ...process.env, AGY_LOCALPILOT_CACHE_DIR: dir },
+        encoding: 'utf8',
+      })
+    );
+    assert.equal(statusJson.decisionUsage.calls, 2);
+    assert.equal(statusJson.decisionUsage.totalInputTokens, 4000);
+    assert.equal(statusJson.decisionUsage.totalEstimatedCostUsd, 0.0004);
+
+    const relHelp = execFileSync(process.execPath, [cliPath, 'release-smoke', '--help'], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    assert.match(relHelp, /--inspect-log-only/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -143,6 +143,30 @@ VISUAL_REDLINE_QUESTIONS: dict[str, Any] = {
         "type": "noul",
         "instructions": "Are there visibly duplicated disabled buttons or unresolved placeholder strings like '--', 'TODO', or 'null' in the UI?",
     },
+    "web_dashboard_table_slop": {
+        "type": "noul",
+        "instructions": "Does a build catalog, storage inventory, or entity inspector panel resemble a plain text-heavy admin table or web form (walls of text rows lacking game thumbnails, resource chips, or diegetic gauges)?",
+    },
+    "missing_active_button_state": {
+        "type": "noul",
+        "instructions": "In a visible multi-option mode bar, speed bar, or power tier switch, is the currently active selection indistinguishable from inactive options?",
+    },
+    "stale_modal_tab_highlight": {
+        "type": "noul",
+        "instructions": "While no management modal is open over the 3D scene, does a bottom-dock tab (such as Research, Materials, or Works) still show a bright selected highlight border as if its window were open?",
+    },
+    "control_manual_prose": {
+        "type": "noul",
+        "instructions": "Are explanatory tutorial/manual prose sentences ('currently in manual mode; click above...') printed directly underneath switches or buttons inside an inspector or management card?",
+    },
+    "procedural_placeholder_geometry": {
+        "type": "noul",
+        "instructions": "Does the 3D scene show crude untextured primitive box fences, glowing flat placeholder bars, or blocky gray-box props clipping through terrain or rocks?",
+    },
+    "contradictory_or_negative_zero_metrics": {
+        "type": "noul",
+        "instructions": "Does the HUD display obviously contradictory metrics, broken negative-zero formatting like '-0', or an illogical status mismatch between adjacent bars?",
+    },
     "ui_visual_quality_score": {
         "type": "score",
         "instructions": "Rate the overall visual polish, UI legibility, and rendering cleanliness of this game screenshot.",
@@ -153,10 +177,136 @@ VISUAL_REDLINE_QUESTIONS: dict[str, Any] = {
             "Crisp, cohesive, legible, and free of visible UI or rendering defects.",
         ],
     },
+    "game_craft_authenticity_score": {
+        "type": "score",
+        "instructions": "Rate how authentic and crafted this screenshot looks as a commercial sci-fi strategy game rather than a prototype web dashboard.",
+        "criteria": [
+            "Feels like a web admin panel or gray-box prototype with procedural props and manual prose.",
+            "Usable functionality but noticeably text-heavy, web-form-like, or uneven.",
+            "Credible strategy game UI/3D presentation with minor rough edges.",
+            "Cohesive, crafted, iconic game presentation.",
+        ],
+    },
+}
+
+REFERENCE_ANCHOR_QUESTIONS: dict[str, Any] = {
+    "deviates_from_reference_style": {
+        "type": "noul",
+        "instructions": "Compared against the supplied reference style/design anchor(s), does the candidate frame visibly break style consistency, lighting readability, material lookdev, or UI craft standards?",
+    },
+    "reference_consistency_score": {
+        "type": "score",
+        "instructions": "Rate how faithfully the candidate frame matches the quality and visual language of the reference anchor(s).",
+        "criteria": [
+            "Major mismatch or visual regression compared to reference.",
+            "Noticeable drift in tone, contrast, materials, or UI craft.",
+            "Generally aligned with only minor polish gaps.",
+            "Strongly aligned with the reference bar.",
+        ],
+    },
+}
+
+ACTION_FEEDBACK_QUESTIONS: dict[str, Any] = {
+    "silent_no_response": {
+        "type": "noul",
+        "instructions": "Compare BEFORE (first image) and AFTER (second image) for the described player action: did the screen, camera, HUD, and controls remain virtually unchanged as if the input were ignored?",
+    },
+    "unexplained_ui_disappearance": {
+        "type": "noul",
+        "instructions": "Did the action cause side panels or primary HUD elements to abruptly vanish into a mostly empty viewport without displaying a clear active-tool banner or exit prompt?",
+    },
+    "silent_blocked_interaction": {
+        "type": "noul",
+        "instructions": "Did the player activate an interactive-looking control that silently failed to switch state without showing any warning, disabled cue, or prerequisite hint?",
+    },
+    "preview_outcome_contradiction": {
+        "type": "noul",
+        "instructions": "Does the AFTER state visibly contradict a promise, connection line, valid indicator, or metric shown in BEFORE (e.g., green connected preview followed by disconnected error)?",
+    },
+    "unexpected_error_or_corrupt_state": {
+        "type": "noul",
+        "instructions": "Did the action produce broken overlapping modals, error strings, stale selection highlights, or unintended button position shifts making follow-up clicks miss?",
+    },
+    "feedback_clarity_score": {
+        "type": "score",
+        "instructions": "Rate how clearly the UI and 3D world communicate the result of the player's action between BEFORE and AFTER.",
+        "criteria": [
+            "Zero feedback, confusing panel disappearance, or misleading silent failure.",
+            "Ambiguous or delayed response requiring guesswork.",
+            "Clear visual response with minor polish opportunities.",
+            "Immediate, unmistakable object->action->feedback clarity.",
+        ],
+    },
+    "state_consistency_score": {
+        "type": "score",
+        "instructions": "Rate logical consistency between BEFORE promises/cues and AFTER resulting state.",
+        "criteria": [
+            "Direct contradiction between preview/button affordance and resulting state.",
+            "Partial mismatch or confusing mode label.",
+            "Consistent aside from minor cosmetic discrepancy.",
+            "Fully self-consistent from preview/cue to outcome.",
+        ],
+    },
+}
+
+PACING_FLOW_QUESTIONS: dict[str, Any] = {
+    "prolonged_dead_wait": {
+        "type": "noul",
+        "instructions": "Does the gameplay sequence contain extended stretches of passive waiting with virtually nothing meaningful for the player to decide, build, optimize, or manage?",
+    },
+    "stuck_progress_indicator": {
+        "type": "noul",
+        "instructions": "Does a task, construction, or mining progress indicator remain visibly stalled (e.g., stuck at 100% or unmoving) across the sequence without resolving?",
+    },
+    "early_resource_oversupply_idle": {
+        "type": "noul",
+        "instructions": "Do idle vehicles/workers or abundant surplus power/resources leave the player without genuine scarcity tension or interesting allocation trade-offs?",
+    },
+    "missing_tension_or_stakes": {
+        "type": "noul",
+        "instructions": "Does the sequence feel like consequence-free timer watching lacking clear milestone stakes or risk-reward urgency?",
+    },
+    "repetitive_unresponsive_ui_loop": {
+        "type": "noul",
+        "instructions": "Does the player appear stuck hunting through unclear controls, blocked placement zones, or unresponsive camera/menu actions?",
+    },
+    "core_loop_tension_score": {
+        "type": "score",
+        "instructions": "Rate the moment-to-moment strategic tension and purposeful decision-making visible in this gameplay sequence.",
+        "criteria": [
+            "Flat/idle waiting or severe mechanic stall with no real decisions.",
+            "Low urgency or quickly solved scarcity leaving long flat stretches.",
+            "Solid strategic trade-offs with occasional lulls.",
+            "Compelling continuous risk-reward pressure and rewarding choices.",
+        ],
+    },
+    "pacing_engagement_score": {
+        "type": "score",
+        "instructions": "Rate overall gameplay pacing and engagement across the observed clip.",
+        "criteria": [
+            "Tedious dead wait, broken stalls, or frustrating UI friction.",
+            "Pacing drops noticeably between milestones.",
+            "Steady engaging flow with minor wait pockets.",
+            "Crisp, rewarding cadence throughout.",
+        ],
+    },
+    "feedback_responsiveness_score": {
+        "type": "score",
+        "instructions": "Rate how clearly the world and HUD communicate active progress, bottlenecks, and payoffs during the sequence.",
+        "criteria": [
+            "Static bars or cryptic pauses leave progress unreadable.",
+            "Delayed or sparse feedback during wait windows.",
+            "Clear operational status across HUD and 3D actors.",
+            "Rich diegetic and HUD causality keeps every moment readable.",
+        ],
+    },
 }
 
 _CLIP_DEFECT_KEYS = tuple(k for k, v in CLIP_PLAUSIBILITY_QUESTIONS.items() if v["type"] == "noul")
 _VISUAL_DEFECT_KEYS = tuple(k for k, v in VISUAL_REDLINE_QUESTIONS.items() if v["type"] == "noul")
+_REFERENCE_DEFECT_KEYS = tuple(k for k, v in REFERENCE_ANCHOR_QUESTIONS.items() if v["type"] == "noul")
+_ACTION_FEEDBACK_DEFECT_KEYS = tuple(k for k, v in ACTION_FEEDBACK_QUESTIONS.items() if v["type"] == "noul")
+_PACING_FLOW_DEFECT_KEYS = tuple(k for k, v in PACING_FLOW_QUESTIONS.items() if v["type"] == "noul")
 
 
 def _get_default_engine() -> Any:
@@ -540,9 +690,23 @@ def run_visual_gate(
     max_workers: int = 4,
     out_dir: Path | str | None = None,
     dry_run: bool = False,
+    reference_paths: Sequence[Path | str] | None = None,
 ) -> dict[str, Any]:
     """Run Tier-0.5 isolated per-frame semantic visual/UI redline pre-gate."""
     images = _collect_visual_gate_images(targets)
+    refs: list[Path] = []
+    for raw_ref in reference_paths or ():
+        rp = Path(raw_ref).expanduser().resolve()
+        if not rp.is_file():
+            raise FileNotFoundError(f"Reference anchor file not found: {rp}")
+        refs.append(rp)
+
+    questions = dict(VISUAL_REDLINE_QUESTIONS)
+    defect_keys = list(_VISUAL_DEFECT_KEYS)
+    if refs:
+        questions.update(REFERENCE_ANCHOR_QUESTIONS)
+        defect_keys.extend(_REFERENCE_DEFECT_KEYS)
+
     if dry_run:
         return _write_gate_report(
             {
@@ -552,9 +716,11 @@ def run_visual_gate(
                 "preset": "visual-redlines",
                 "frameCount": len(images),
                 "frames": [str(p) for p in images],
+                "referenceCount": len(refs),
+                "references": [str(p) for p in refs],
                 "resolution": resolution,
-                "questionCount": len(VISUAL_REDLINE_QUESTIONS),
-                "questionIds": list(VISUAL_REDLINE_QUESTIONS.keys()),
+                "questionCount": len(questions),
+                "questionIds": list(questions.keys()),
                 "skipDeepCritique": False,
                 "decision": "dry_run",
             },
@@ -565,12 +731,31 @@ def run_visual_gate(
     workers = max(1, min(8, int(max_workers)))
 
     def _eval_one(img_path: Path) -> dict[str, Any]:
-        blocks = [
-            {"type": "text", "text": "Evaluate this game screenshot strictly from visible evidence."},
-            {"type": "image", "path": str(img_path), "resolution": resolution},
-        ]
+        if refs:
+            blocks: list[dict[str, Any]] = [
+                {
+                    "type": "text",
+                    "text": (
+                        "First come visual style/design reference anchor(s). "
+                        "Evaluate ONLY the final candidate screenshot strictly from visible evidence."
+                    ),
+                }
+            ]
+            for rp in refs:
+                blk_type = "document" if rp.suffix.lower() == ".pdf" else "image"
+                blk: dict[str, Any] = {"type": blk_type, "path": str(rp)}
+                if blk_type == "image":
+                    blk["resolution"] = "medium"
+                blocks.append(blk)
+            blocks.append({"type": "text", "text": "Candidate game screenshot:"})
+            blocks.append({"type": "image", "path": str(img_path), "resolution": resolution})
+        else:
+            blocks = [
+                {"type": "text", "text": "Evaluate this game screenshot strictly from visible evidence."},
+                {"type": "image", "path": str(img_path), "resolution": resolution},
+            ]
         try:
-            resp = eng.decide_multimodal(input_blocks=blocks, questions=VISUAL_REDLINE_QUESTIONS)
+            resp = eng.decide_multimodal(input_blocks=blocks, questions=questions)
         except Exception as exc:
             if _is_safety_blocked_error(exc):
                 return {
@@ -587,9 +772,19 @@ def run_visual_gate(
 
         answers = resp.get("answers") or {}
         flagged, uncertain = _evaluate_defect_checks(
-            answers, _VISUAL_DEFECT_KEYS, defect_threshold=defect_threshold, min_confidence=min_confidence
+            answers, defect_keys, defect_threshold=defect_threshold, min_confidence=min_confidence
         )
         qual = round(float((answers.get("ui_visual_quality_score") or {}).get("score", 0.0)), 4)
+        craft = (
+            round(float((answers.get("game_craft_authenticity_score") or {}).get("score", 0.0)), 4)
+            if isinstance(answers.get("game_craft_authenticity_score"), dict)
+            else None
+        )
+        ref_score = (
+            round(float((answers.get("reference_consistency_score") or {}).get("score", 0.0)), 4)
+            if refs and isinstance(answers.get("reference_consistency_score"), dict)
+            else None
+        )
         if flagged or qual < 1.6:
             f_dec = "escalate_defect_detected"
         elif uncertain or qual < 2.0:
@@ -598,7 +793,7 @@ def run_visual_gate(
             f_dec = "pass_skip_deep_critique"
 
         usage = resp.get("usage") or {}
-        return {
+        item_out: dict[str, Any] = {
             "framePath": str(img_path),
             "decision": f_dec,
             "uiVisualQualityScore": qual,
@@ -609,6 +804,11 @@ def run_visual_gate(
             "estimatedCostUsd": float(resp.get("estimated_cost_usd", 0.0) or 0.0),
             "model": str(resp.get("model") or getattr(eng, "model_id", "gemini-decision-1")),
         }
+        if craft is not None:
+            item_out["gameCraftAuthenticityScore"] = craft
+        if ref_score is not None:
+            item_out["referenceConsistencyScore"] = ref_score
+        return item_out
 
     ordered_results: list[dict[str, Any] | None] = [None] * len(images)
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -658,10 +858,267 @@ def run_visual_gate(
             "estimatedCostUsd": total_cost,
             "defectThreshold": float(defect_threshold),
             "minConfidence": float(min_confidence),
+            "referenceCount": len(refs),
+            "references": [str(p) for p in refs],
             "skipDeepCritique": skip_deep,
             "decision": decision,
             "reason": reason,
             "frames": frame_results,
+        },
+        out_dir,
+    )
+
+
+def run_action_feedback_gate(
+    before_target: Path | str,
+    after_target: Path | str | None = None,
+    *,
+    action_desc: str = "",
+    engine: Any | None = None,
+    resolution: str = "high",
+    defect_threshold: float = 0.65,
+    min_confidence: float = 0.70,
+    out_dir: Path | str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Evaluate BEFORE/AFTER frames for silent failures, panel disappearance, or preview-outcome contradiction."""
+    p1 = Path(before_target).expanduser().resolve()
+    resolved_desc = (action_desc or "").strip()
+    if p1.suffix.lower() == ".json" and after_target is None:
+        meta = json.loads(p1.read_text(encoding="utf-8"))
+        before_p = Path(str(meta["beforePath"])).expanduser().resolve()
+        after_p = Path(str(meta["afterPath"])).expanduser().resolve()
+        resolved_desc = resolved_desc or str(meta.get("actionDesc") or "")
+    else:
+        if after_target is None:
+            raise ValueError("action-feedback gate requires BEFORE and AFTER image paths (or a JSON pair manifest)")
+        before_p = p1
+        after_p = Path(after_target).expanduser().resolve()
+
+    if not _is_clean_image(before_p):
+        raise FileNotFoundError(f"BEFORE image not found or invalid: {before_p}")
+    if not _is_clean_image(after_p):
+        raise FileNotFoundError(f"AFTER image not found or invalid: {after_p}")
+
+    desc_line = resolved_desc or "Player performed an input action between BEFORE and AFTER."
+    blocks = [
+        {"type": "text", "text": f"Action performed: {desc_line}\nImage 1 is BEFORE:"},
+        {"type": "image", "path": str(before_p), "resolution": resolution},
+        {"type": "text", "text": "Image 2 is AFTER:"},
+        {"type": "image", "path": str(after_p), "resolution": resolution},
+    ]
+
+    if dry_run:
+        return _write_gate_report(
+            {
+                "schema": DECISION_GATE_SCHEMA,
+                "ok": True,
+                "dryRun": True,
+                "preset": "action-feedback",
+                "beforePath": str(before_p),
+                "afterPath": str(after_p),
+                "actionDesc": desc_line,
+                "resolution": resolution,
+                "questionCount": len(ACTION_FEEDBACK_QUESTIONS),
+                "questionIds": list(ACTION_FEEDBACK_QUESTIONS.keys()),
+                "skipDeepCritique": False,
+                "decision": "dry_run",
+            },
+            out_dir,
+        )
+
+    eng = engine if engine is not None else _get_default_engine()
+    try:
+        resp = eng.decide_multimodal(input_blocks=blocks, questions=ACTION_FEEDBACK_QUESTIONS)
+    except Exception as exc:
+        if _is_safety_blocked_error(exc):
+            return _write_gate_report(
+                {
+                    "schema": DECISION_GATE_SCHEMA,
+                    "ok": True,
+                    "preset": "action-feedback",
+                    "beforePath": str(before_p),
+                    "afterPath": str(after_p),
+                    "actionDesc": desc_line,
+                    "decision": "escalate_safety_blocked",
+                    "skipDeepCritique": False,
+                    "contradictionDetected": False,
+                    "flaggedDefects": [],
+                    "uncertainChecks": [],
+                    "reason": f"安全过滤拦截（{getattr(exc, 'code', 'safety')}），需人工或深度盲审复核。",
+                },
+                out_dir,
+            )
+        raise
+
+    answers = resp.get("answers") or {}
+    flagged, uncertain = _evaluate_defect_checks(
+        answers, _ACTION_FEEDBACK_DEFECT_KEYS, defect_threshold=defect_threshold, min_confidence=min_confidence
+    )
+    clarity = round(float((answers.get("feedback_clarity_score") or {}).get("score", 0.0)), 4)
+    consistency = round(float((answers.get("state_consistency_score") or {}).get("score", 0.0)), 4)
+    contradiction_keys = {"preview_outcome_contradiction", "silent_blocked_interaction", "unexplained_ui_disappearance"}
+    contradiction_hits = [d for d in flagged if d["check"] in contradiction_keys]
+
+    if flagged or clarity < 1.5 or consistency < 1.5:
+        decision = "escalate_defect_detected"
+        skip_deep = False
+        top_names = ", ".join(f"{d['check']}({d['probability']:.2f})" for d in flagged[:3])
+        reason = f"BEFORE/AFTER 动作反馈异常 [{top_names or f'clarity={clarity:.2f}, consistency={consistency:.2f}'}]"
+    elif uncertain or clarity < 2.0:
+        decision = "escalate_low_confidence"
+        skip_deep = False
+        reason = f"BEFORE/AFTER 反馈置信度偏低（clarity={clarity:.2f}, consistency={consistency:.2f}）"
+    else:
+        decision = "pass_skip_deep_critique"
+        skip_deep = True
+        reason = f"BEFORE/AFTER 反馈与一致性通过（clarity={clarity:.2f}/3.0, consistency={consistency:.2f}/3.0）"
+
+    usage = resp.get("usage") or {}
+    contradiction_summary = ""
+    if contradiction_hits:
+        contradiction_summary = f"{desc_line} -> {', '.join(d['check'] for d in contradiction_hits)}"
+    return _write_gate_report(
+        {
+            "schema": DECISION_GATE_SCHEMA,
+            "ok": True,
+            "preset": "action-feedback",
+            "beforePath": str(before_p),
+            "afterPath": str(after_p),
+            "actionDesc": desc_line,
+            "resolution": resolution,
+            "model": str(resp.get("model") or getattr(eng, "model_id", "gemini-decision-1")),
+            "latencyMs": round(float(resp.get("latency_ms", 0.0)), 2),
+            "inputTokens": int(usage.get("total_input_tokens", 0) or 0),
+            "estimatedCostUsd": float(resp.get("estimated_cost_usd", 0.0) or 0.0),
+            "feedbackClarityScore": clarity,
+            "stateConsistencyScore": consistency,
+            "contradictionDetected": bool(contradiction_hits),
+            "contradictionSummary": contradiction_summary,
+            "flaggedDefects": flagged,
+            "uncertainChecks": uncertain,
+            "skipDeepCritique": skip_deep,
+            "decision": decision,
+            "reason": reason,
+            "answers": answers,
+        },
+        out_dir,
+    )
+
+
+def run_pacing_flow_gate(
+    target: Path | str,
+    *,
+    timeline_path: Path | str | None = None,
+    engine: Any | None = None,
+    resolution: str = "medium",
+    defect_threshold: float = 0.65,
+    min_confidence: float = 0.70,
+    out_dir: Path | str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Evaluate long-form MP4 gameplay recording (+ optional timeline) for pacing, dead waits, and tension."""
+    input_mode, blocks, resolve_info = _resolve_clip_inputs(target, resolution=resolution)
+    timeline_file = ""
+    if timeline_path:
+        tp = Path(timeline_path).expanduser().resolve()
+        if not tp.is_file():
+            raise FileNotFoundError(f"Timeline file not found: {tp}")
+        timeline_file = str(tp)
+        excerpt = tp.read_text(encoding="utf-8", errors="replace").strip()[-3000:]
+        if excerpt:
+            blocks.insert(1, {"type": "text", "text": f"Chronological event timeline excerpt:\n{excerpt}"})
+
+    if dry_run:
+        return _write_gate_report(
+            {
+                "schema": DECISION_GATE_SCHEMA,
+                "ok": True,
+                "dryRun": True,
+                "preset": "pacing-flow",
+                "target": str(Path(target).expanduser().resolve()),
+                "inputMode": input_mode,
+                "timelinePath": timeline_file,
+                "questionCount": len(PACING_FLOW_QUESTIONS),
+                "questionIds": list(PACING_FLOW_QUESTIONS.keys()),
+                "skipDeepCritique": False,
+                "decision": "dry_run",
+                **resolve_info,
+            },
+            out_dir,
+        )
+
+    eng = engine if engine is not None else _get_default_engine()
+    try:
+        resp = eng.decide_multimodal(input_blocks=blocks, questions=PACING_FLOW_QUESTIONS)
+    except Exception as exc:
+        if _is_safety_blocked_error(exc):
+            return _write_gate_report(
+                {
+                    "schema": DECISION_GATE_SCHEMA,
+                    "ok": True,
+                    "preset": "pacing-flow",
+                    "target": str(Path(target).expanduser().resolve()),
+                    "inputMode": input_mode,
+                    "decision": "escalate_safety_blocked",
+                    "skipDeepCritique": False,
+                    "flaggedDefects": [],
+                    "uncertainChecks": [],
+                    "reason": f"安全过滤拦截（{getattr(exc, 'code', 'safety')}）。",
+                    **resolve_info,
+                },
+                out_dir,
+            )
+        raise
+
+    answers = resp.get("answers") or {}
+    flagged, uncertain = _evaluate_defect_checks(
+        answers, _PACING_FLOW_DEFECT_KEYS, defect_threshold=defect_threshold, min_confidence=min_confidence
+    )
+    tension = round(float((answers.get("core_loop_tension_score") or {}).get("score", 0.0)), 4)
+    engagement = round(float((answers.get("pacing_engagement_score") or {}).get("score", 0.0)), 4)
+    resp_score = round(float((answers.get("feedback_responsiveness_score") or {}).get("score", 0.0)), 4)
+
+    if flagged or tension < 1.5 or engagement < 1.5:
+        decision = "escalate_defect_detected"
+        skip_deep = False
+        top_names = ", ".join(f"{d['check']}({d['probability']:.2f})" for d in flagged[:3])
+        reason = f"长程心流/节奏门禁命中问题 [{top_names or f'tension={tension:.2f}, engagement={engagement:.2f}'}]"
+    elif uncertain or tension < 2.0 or engagement < 2.0:
+        decision = "escalate_low_confidence"
+        skip_deep = False
+        reason = f"节奏/张力置信度偏低（tension={tension:.2f}, engagement={engagement:.2f}）"
+    else:
+        decision = "pass_skip_deep_critique"
+        skip_deep = True
+        reason = (
+            f"核心循环张力与节奏通过（tension={tension:.2f}/3.0, engagement={engagement:.2f}/3.0, "
+            f"feedback={resp_score:.2f}/3.0）"
+        )
+
+    usage = resp.get("usage") or {}
+    return _write_gate_report(
+        {
+            "schema": DECISION_GATE_SCHEMA,
+            "ok": True,
+            "preset": "pacing-flow",
+            "target": str(Path(target).expanduser().resolve()),
+            "inputMode": input_mode,
+            "timelinePath": timeline_file,
+            "model": str(resp.get("model") or getattr(eng, "model_id", "gemini-decision-1")),
+            "latencyMs": round(float(resp.get("latency_ms", 0.0)), 2),
+            "inputTokens": int(usage.get("total_input_tokens", 0) or 0),
+            "estimatedCostUsd": float(resp.get("estimated_cost_usd", 0.0) or 0.0),
+            "coreLoopTensionScore": tension,
+            "pacingEngagementScore": engagement,
+            "feedbackResponsivenessScore": resp_score,
+            "flaggedDefects": flagged,
+            "uncertainChecks": uncertain,
+            "skipDeepCritique": skip_deep,
+            "decision": decision,
+            "reason": reason,
+            "answers": answers,
+            **resolve_info,
         },
         out_dir,
     )
@@ -678,6 +1135,9 @@ def run_decision_gate(
     max_workers: int = 4,
     out_dir: Path | str | None = None,
     dry_run: bool = False,
+    reference_paths: Sequence[Path | str] | None = None,
+    action_desc: str = "",
+    timeline_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Unified Tier-0.5 Decision 1 gate entry point."""
     if not targets:
@@ -702,6 +1162,33 @@ def run_decision_gate(
             out_dir=out_dir,
             dry_run=dry_run,
         )
+    if mode == "pacing-flow":
+        if len(targets) != 1:
+            raise ValueError("pacing-flow preset expects exactly one MP4/video or clip_*_meta.json target")
+        return run_pacing_flow_gate(
+            targets[0],
+            timeline_path=timeline_path,
+            engine=engine,
+            resolution=resolution or "medium",
+            defect_threshold=defect_threshold,
+            min_confidence=min_confidence,
+            out_dir=out_dir,
+            dry_run=dry_run,
+        )
+    if mode == "action-feedback":
+        if len(targets) not in (1, 2):
+            raise ValueError("action-feedback preset expects BEFORE+AFTER image paths or 1 pair manifest JSON")
+        return run_action_feedback_gate(
+            targets[0],
+            targets[1] if len(targets) == 2 else None,
+            action_desc=action_desc,
+            engine=engine,
+            resolution=resolution or "high",
+            defect_threshold=defect_threshold,
+            min_confidence=min_confidence,
+            out_dir=out_dir,
+            dry_run=dry_run,
+        )
     if mode == "visual-redlines":
         return run_visual_gate(
             targets,
@@ -712,5 +1199,6 @@ def run_decision_gate(
             max_workers=max_workers,
             out_dir=out_dir,
             dry_run=dry_run,
+            reference_paths=reference_paths,
         )
     raise ValueError(f"Unsupported gate preset: {preset!r}")

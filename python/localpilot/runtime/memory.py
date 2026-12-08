@@ -89,6 +89,9 @@ class MemoryStep:
     outcome: str = "ok"
     grid_xy: tuple[int, int] | None = None
     frame_path: str = ""
+    expectation: str = ""
+    contradiction: str = ""
+    idle_wait_sec: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -112,6 +115,9 @@ class MemoryStep:
             outcome=str(data.get("outcome", "ok")),
             grid_xy=parsed_xy,
             frame_path=str(data.get("frame_path", "")),
+            expectation=str(data.get("expectation", "")),
+            contradiction=str(data.get("contradiction", "")),
+            idle_wait_sec=float(data.get("idle_wait_sec", 0.0) or 0.0),
         )
 
 
@@ -127,6 +133,9 @@ class MemoryEpisode:
     next_goal: str = ""
     reasons: list[str] = field(default_factory=list)
     ts: float = field(default_factory=time.time)
+    contradictions: list[str] = field(default_factory=list)
+    idle_wait_sec: float = 0.0
+    boredom_note: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -144,6 +153,9 @@ class MemoryEpisode:
             next_goal=str(data.get("next_goal", "")),
             reasons=[str(x) for x in (data.get("reasons") or [])],
             ts=float(data.get("ts", 0.0)),
+            contradictions=[str(x) for x in (data.get("contradictions") or [])],
+            idle_wait_sec=float(data.get("idle_wait_sec", 0.0) or 0.0),
+            boredom_note=str(data.get("boredom_note", "")),
         )
 
 
@@ -200,6 +212,8 @@ class SashMemory:
         self.recent: list[MemoryStep] = []
         self.dead_ends: list[str] = []
         self.bugs: list[dict[str, Any]] = []
+        self.contradictions: list[dict[str, Any]] = []
+        self.total_idle_wait_sec: float = 0.0
 
     def reset(self) -> None:
         self.total_steps = 0
@@ -213,6 +227,29 @@ class SashMemory:
         self.recent.clear()
         self.dead_ends.clear()
         self.bugs.clear()
+        self.contradictions.clear()
+        self.total_idle_wait_sec = 0.0
+
+    def _record_contradictions(self, items: Sequence[str]) -> list[str]:
+        now = time.time()
+        existing = {str(c.get("summary", "")).strip().lower() for c in self.contradictions}
+        added: list[str] = []
+        for raw in items:
+            cleaned = str(raw or "").strip()
+            if not cleaned:
+                continue
+            added.append(cleaned)
+            if cleaned.lower() not in existing:
+                existing.add(cleaned.lower())
+                self.contradictions.append(
+                    {
+                        "step": self.total_steps,
+                        "phase": self.current_phase,
+                        "summary": cleaned,
+                        "ts": round(now, 3),
+                    }
+                )
+        return added
 
     def record_step(
         self,
@@ -226,6 +263,9 @@ class SashMemory:
         grid_xy: tuple[int, int] | None = None,
         frame_path: str = "",
         phase_shifted: bool = False,
+        expectation: str = "",
+        contradiction: str = "",
+        idle_wait_sec: float = 0.0,
     ) -> tuple[MemoryStep, ReflectionStatus]:
         self.total_steps += 1
         self.steps_since_reflect += 1
@@ -240,6 +280,14 @@ class SashMemory:
             elif progressed is True:
                 self.no_progress_streak = 0
 
+        wait_s = max(0.0, float(idle_wait_sec or 0.0))
+        if wait_s > 0.0:
+            self.total_idle_wait_sec = round(self.total_idle_wait_sec + wait_s, 3)
+
+        clean_contra = str(contradiction or "").strip()
+        if clean_contra:
+            self._record_contradictions((clean_contra,))
+
         entry = MemoryStep(
             step=self.total_steps,
             t=round(float(t), 3),
@@ -250,6 +298,9 @@ class SashMemory:
             outcome=str(outcome or "ok"),
             grid_xy=(int(grid_xy[0]), int(grid_xy[1])) if grid_xy is not None else None,
             frame_path=str(frame_path or ""),
+            expectation=str(expectation or "").strip(),
+            contradiction=clean_contra,
+            idle_wait_sec=round(wait_s, 3),
         )
         self.recent.append(entry)
         if len(self.recent) > self.window_size:
@@ -336,6 +387,9 @@ class SashMemory:
         bugs: Sequence[str] = (),
         reasons: Sequence[str] = (),
         keep_recent: int = 1,
+        contradictions: Sequence[str] = (),
+        idle_wait_sec: float = 0.0,
+        boredom_note: str = "",
     ) -> MemoryEpisode:
         """Sawtooth fold: compress digested sliding window into one Episode and reset counters."""
         unfolded = [s for s in self.recent if s.step > self.last_reflect_step]
@@ -371,6 +425,12 @@ class SashMemory:
                     }
                 )
 
+        step_contradictions = [s.contradiction for s in unfolded if s.contradiction]
+        clean_contradictions = self._record_contradictions([*step_contradictions, *contradictions])
+        wait_s = max(0.0, float(idle_wait_sec or 0.0))
+        if wait_s > 0.0:
+            self.total_idle_wait_sec = round(self.total_idle_wait_sec + wait_s, 3)
+
         next_ep_id = (self.episodes[-1].episode_id + 1) if self.episodes else 1
         ep = MemoryEpisode(
             episode_id=next_ep_id,
@@ -383,6 +443,9 @@ class SashMemory:
             next_goal=self.current_goal,
             reasons=[str(r) for r in reasons] if reasons else ["manual"],
             ts=round(now, 3),
+            contradictions=clean_contradictions,
+            idle_wait_sec=round(wait_s, 3),
+            boredom_note=str(boredom_note or "").strip(),
         )
         self.episodes.append(ep)
         if len(self.episodes) > self.max_episodes:
@@ -429,7 +492,7 @@ class SashMemory:
         )
 
     def brief(self, *, max_episodes: int = 4, max_recent: int = 4) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "totalSteps": self.total_steps,
             "episodeCount": len(self.episodes),
             "stepsSinceReflect": self.steps_since_reflect,
@@ -458,6 +521,11 @@ class SashMemory:
                 for s in self.recent[-max_recent:]
             ],
         }
+        if self.contradictions:
+            out["contradictions"] = [str(c.get("summary", ""))[:80] for c in self.contradictions[-3:]]
+        if self.total_idle_wait_sec > 0.0:
+            out["totalIdleWaitSec"] = round(self.total_idle_wait_sec, 1)
+        return out
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -481,6 +549,8 @@ class SashMemory:
             "open_blocker": self.open_blocker,
             "dead_ends": list(self.dead_ends),
             "bugs": list(self.bugs),
+            "contradictions": list(self.contradictions),
+            "total_idle_wait_sec": round(self.total_idle_wait_sec, 3),
             "episodes": [e.to_dict() for e in self.episodes],
             "recent": [s.to_dict() for s in self.recent],
         }
@@ -507,6 +577,8 @@ class SashMemory:
         mem.open_blocker = str(data.get("open_blocker", ""))
         mem.dead_ends = [str(x) for x in (data.get("dead_ends") or [])]
         mem.bugs = [dict(b) for b in (data.get("bugs") or []) if isinstance(b, dict)]
+        mem.contradictions = [dict(c) for c in (data.get("contradictions") or []) if isinstance(c, dict)]
+        mem.total_idle_wait_sec = float(data.get("total_idle_wait_sec", 0.0) or 0.0)
         mem.episodes = [MemoryEpisode.from_dict(e) for e in (data.get("episodes") or []) if isinstance(e, dict)]
         mem.recent = [MemoryStep.from_dict(s) for s in (data.get("recent") or []) if isinstance(s, dict)]
         return mem

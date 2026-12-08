@@ -32,7 +32,7 @@ import {
   stopColabSessions,
   syncDecisionTier,
 } from '../core/preflight.mjs';
-import { createRunStore } from '../core/store.mjs';
+import { createRunStore, readDecisionUsageSummary } from '../core/store.mjs';
 
 const USAGE = `agy-localpilot v${readPluginVersion()} (PilotForge · 领航工坊) - Zero-idle-overhead game playtesting pilot
 
@@ -41,7 +41,8 @@ Usage:
   agy-localpilot tier [best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
   agy-localpilot start [--tier best|balanced|cloud] [--host auto|local|colab|cloud] [--json]
   agy-localpilot run --harness <harness.py[:symbol]> [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--resume] [--no-decision] [--json] [extra args...]
-  agy-localpilot play <look|click|hover|drag|scroll|key|type|wait|sweep|clip|reflect|memory|audit|aesthetic-pack|gate|critique|profile-hitches|flip-gate> [--bridge-json <path>|--project <dir>] [--grid] [--out <dir>] [--json] ...
+  agy-localpilot play <look|click|hover|drag|scroll|key|type|wait|sweep|input-smoke|restart-check|clip|reflect|memory|audit|aesthetic-pack|gate|critique|profile-hitches|flip-gate> [--bridge-json <path>|--project <dir>] [--grid] [--out <dir>] [--json] ...
+  agy-localpilot release-smoke [--app <Release.app>] [--data-root <dir>] [--allowed-root <dir>] [--inspect-log-only <Player.log>] [--json]
   agy-localpilot probe [--bridge-json <path>|--project <dir>] [--mode verify|goal|explore|regress] [--budget <sec>] [--json] [extra args...]
   agy-localpilot regress [--project <dir>] [--suite <suite.py[:symbol]>] [--budget <sec>] [--json] [extra args...]
   agy-localpilot stop [--colab] [--session <name>] [--all] [--json]
@@ -213,10 +214,14 @@ async function cmdStatus(argv) {
   const store = createRunStore();
   const snapshot = store.getSnapshot();
   store.close();
-  const health = await fetchDecisionHealth();
+  const [health, decisionUsage] = await Promise.all([
+    fetchDecisionHealth(),
+    Promise.resolve(readDecisionUsageSummary()),
+  ]);
   const out = {
     version: readPluginVersion(),
     decisionService: health,
+    decisionUsage,
     ...snapshot,
   };
 
@@ -231,6 +236,7 @@ async function cmdStatus(argv) {
     `Agy LocalPilot Status (v${out.version})`,
     `Config:   tier=${snapshot.config.selectedTier}, host=${snapshot.config.executionHost}`,
     `Decision: ${health.online ? `online (${health.data?.model || 'ready'}, host=${health.data?.host || 'local'})` : 'sleeping'}`,
+    `Usage:    calls=${decisionUsage.calls}, inputTokens=${decisionUsage.totalInputTokens}, estCostUsd=$${decisionUsage.totalEstimatedCostUsd.toFixed(6)}`,
     `Run:      ${run ? `${run.runId} | ${run.kind || 'Verify'} | ${run.status || 'running'} | ep=${run.episode ?? 1} | ${run.elapsedSec ?? 0}s/${run.budgetSec ?? '?'}s` : '(idle)'}`,
     `Issues:   total=${snapshot.issueCounts.all} (blocker=${snapshot.issueCounts.blocker}, warning=${snapshot.issueCounts.warning}, notice=${snapshot.issueCounts.notice})`,
     `Perf:     ${lastTel ? `FPS=${lastTel.fps ?? '-'} (1%Low=${lastTel.fps1Low ?? '-'}) | Hitch=${lastTel.maxHitchMs ?? '-'}ms | Mem=${lastTel.monoUsedMb ?? '-'}/${lastTel.totalAllocMb ?? '-'}MB | Bridge=${lastTel.bridgeOverheadMs ?? '-'}ms` : '(no telemetry)'}`,
@@ -406,6 +412,8 @@ async function main() {
       return delegateToPythonCli('run', rest);
     case 'play':
       return delegateToPythonRaw('play', rest);
+    case 'release-smoke':
+      return delegateToPythonRaw('release-smoke', rest);
     case 'probe':
       return delegateToPythonCli('probe', rest);
     case 'regress':

@@ -1,6 +1,6 @@
-# Agy LocalPilot (v0.3.0)
+# Agy LocalPilot (v0.4.0)
 
-**Zero-idle-overhead automated Unity 6 game playtesting, default `gemini-decision-1` multimodal decision & Tier-0.5 video/visual pre-gate, blind Computer-Use playtesting with SASH memory, and zero-GC telemetry for [Antigravity](https://github.com/liuyejinghong).**
+**Zero-idle-overhead automated Unity 6 game playtesting, `gemini-decision-1` Before/After feedback & pacing multimodal gates, blind Computer-Use exploratory playtesting with SASH memory, cross-process restart & pure Release smoke checks, and zero-GC telemetry for [Antigravity](https://github.com/liuyejinghong).**
 
 Part of the **`agy-*` Antigravity Plugin Family** (`agy-fast` · `agy-hud` · `agy-pi` · `agy-localpilot`) — built on Node v26 ESM + `sidecar_sdk`, pure-stdlib Python runtime (`< 25 MB` RSS), and a zero-GC Unity 6 UPM package with zero `node_modules` bloat.
 
@@ -15,8 +15,8 @@ Automated game playtesting typically fails on developer machines for four reason
 - **Zero-GC Unity 6 Bridge (`com.localpilot.bridge`)**: Binary Unix Domain Socket (`[uint32_be json_len][uint32_be bin_len]`), GPU-downsampled `960×540` `AsyncGPUReadback` + worker-thread JPEG ring buffer, `ProfilerRecorder` telemetry, `UnityEngine.InputSystem` unfocused virtual devices, and UI/TMP overflow, overlap, and masked-clip probes. **Zero `Mono.Cecil`, zero runtime FFmpeg, `0 B` main-thread GC allocation.**
 - **Default `gemini-decision-1` Multimodal Decision Engine (`cloud` tier)**: Zero local RAM/GPU (`0%`), native **text / image / video / audio / PDF** inputs, up to 1,000 calibrated questions per forward pass with **0 output tokens** (`$0.10 / 1M` input tokens, `$0` output), automatic Files API upload & cleanup for large videos, and **100% accuracy** at **380 ms P50** on `LocalPilot-Bench-50`.
 - **4-Tier Verification Funnel (Tier 0 → Tier 0.5 → Tier 1 → Tier 2)**:
-  - **Tier 0 (Zero-Token Deterministic)**: `play audit` (UI bounds, TMP glyph collisions, masked clipping, copy/IA hygiene, 3D clearance, all-thread hitch attribution) + `play flip-gate` (NVlabs FLIP perceptual pixel gate).
-  - **Tier 0.5 (`gemini-decision-1` Fast Multimodal Gate)**: `play aesthetic-pack` automatically classifies day/storm/dusk/night lighting, secondary menus, and pause modals visually (`--classifier auto`); `play gate` evaluates native MP4 clips (`clip-plausibility`, 10 parallel zero-spoiler checks) and screenshot packs (`visual-redlines`, 9 parallel UI/render checks) in `~1 s` for `< $0.0001`, skipping expensive frontier critiques when high-confidence clean.
+  - **Tier 0 (Zero-Token Deterministic)**: `play audit` (UI bounds, TMP glyph collisions, masked clipping, copy/IA hygiene incl. `.localpilot/rules.json`, unregistered `DontSave` procedural mesh detection, progress-stall integration, 3D clearance, all-thread hitch attribution) + `play input-smoke` + `play sweep --strict` + `play restart-check` + `release-smoke` + `play flip-gate`.
+  - **Tier 0.5 (`gemini-decision-1` Fast Multimodal Gate)**: `play aesthetic-pack` visual slot classifier & suspicion/low-confidence Layer T triage (`--triage auto`); `play gate` supporting `visual-redlines` (atomic UI/craft matrix + `--reference` grounding), `clip-plausibility`, `action-feedback` (Before/After silent-failure & contradiction check), and `pacing-flow` (long-form MP4 dead-wait & core-loop tension checks); plus cumulative usage tracking in `decision_usage.jsonl` (`status`).
   - **Tier 1 / Tier 2 (Blind Deep Critique)**: Clean blind `frame-describer` subagent + `Claude Opus 5.5` / `agy-pi play critique` for high-leverage aesthetic, UX, and release sign-off.
 - **Unfocused Blind Computer-Use Playtester (`play`) + SASH Memory**: Lets a multimodal agent play standalone Development builds without stealing OS focus (`look`, `click`, `hover`, `drag`, `scroll`, `key`, `sweep`, `clip`) with dual-timescale SASH episodic memory and adaptive reflection triggers.
 - **Zero-Idle-CPU Sidecar Dashboard**: Event-driven `fs.watch` + incremental JSONL reader + ETag-gated `/api/state`, `36.3 KB` Vanilla JS, **`0.0%` idle CPU**.
@@ -105,7 +105,8 @@ Full methodology and per-category breakdowns live in [docs/PERFORMANCE_BENCHMARK
 | --- | --- | --- |
 | **Preflight & Tier Control** | `doctor`, `tier`, `start`, `stop`, `status` | 30% machine preflight, default `cloud` (`gemini-decision-1`) routing, on-demand server & Colab cleanup |
 | **Harness Automation** | `run`, `probe`, `regress` | 15 Hz unfocused Unity playtests with multi-option decision routing, stall pause/resume, and zero-LLM CI regression |
-| **Blind Computer-Use Playtester** | `play look/click/hover/drag/scroll/key/type/wait/sweep/clip` | Unfocused visual playtesting over `0..1000` grid, multi-angle sweeps, and continuous HD/ring temporal MP4 + ROI filmstrip clips |
+| **Blind Computer-Use Playtester** | `play look/click/hover/drag/scroll/key/type/wait/sweep/input-smoke/restart-check/clip` | Unfocused visual playtesting (`--expect`, `--watch-feedback`), camera/hotkey smoke checks, cold-restart save verification, sweeps & MP4 clips |
+| **Release Bundle Smoke** | `release-smoke` | Zero-focus pure Release bundle audit (no Bridge DLL leak), clean Finder launch, sidecar lifecycle, and `Player.log` hygiene |
 | **SASH Memory & Reflection** | `play reflect`, `play memory` | Dual-timescale episodic ledger with automatic `periodic` / `no_progress` / `oscillation` / `phase_shift` reflection triggers |
 | **Tier-0 Deterministic Audits** | `play audit`, `play profile-hitches`, `play flip-gate` | UI/TMP overflow, overlap & masked-clip checks, copy/IA hygiene, 3D clearance, all-thread hitch attribution, and NVlabs FLIP pixel gate |
 | **Tier-0.5 Decision 1 Pre-Gates** | `play aesthetic-pack`, `play gate` | Automatic visual slot classification (`--classifier auto`) and fast zero-spoiler MP4 physical-causality / visual-redline gating |
